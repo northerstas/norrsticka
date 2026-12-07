@@ -263,18 +263,19 @@ jobs:
             foreach ($id in @(7, 2, 1039, 1021, 1)) {
               $b = [NorrShot]::GetDlgItem($h, $id)
               if ($b -ne [IntPtr]::Zero) {
-                [void][NorrShot]::SendMessage($b, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
-                return
+                [void][NorrShot]::PostMessage($h, 0x0111, [IntPtr]$id, [IntPtr]$b)
+                break
               }
             }
             [void][NorrShot]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+            for ($n = 0; $n -lt 20; $n++) {
+              if (-not [NorrShot]::IsWindowVisible($h)) { return }
+              Start-Sleep -Milliseconds 100
+            }
           }
           function Shot-Dialog([string]$title, [string]$file) {
-            $h = Wait-Title $title
-            Start-Sleep -Milliseconds 300
-            Save-Window $h (Join-Path $shotDir $file)
-            Close-Dialog $h
-            Start-Sleep -Milliseconds 400
+            # FindWindow missed a visible Varning dialog that EnumWindows could see.
+            Shot-Either @($title) $file
           }
           function Find-Dialog([string[]]$titles) {
             foreach ($title in $titles) {
