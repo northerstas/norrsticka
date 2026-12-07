@@ -2,7 +2,8 @@
 # Runs on pull requests and on pushed tags.
 # Does not sign anything, does not create tags, and does not publish a release.
 #
-# Norrdisk.exe: MSVC v143, Release|x64, from norrdisk/Norrdisk_src.tgz.
+# Norrdisk.exe: MSVC v143, Release|x64, from norrdisk/Norrdisk_src.tgz
+# plus norrdisk/aurora-ui.patch (window, language, version).
 # The project embeds Res/embedded/norr.disk.img.xz (sha256 6432379f...).
 # That image is already in the archive. This workflow does not rebuild it
 # and does not sign the boot files inside it.
@@ -46,6 +47,29 @@ jobs:
           tar -xzf (Join-Path $env:GITHUB_WORKSPACE "norrdisk\Norrdisk_src.tgz") -C $src
           if ($LASTEXITCODE -ne 0) { throw "tar exit $LASTEXITCODE" }
 
+          function Convert-NorrTextFile([string]$Path, [bool]$Utf16) {
+            $bytes = [System.IO.File]::ReadAllBytes($Path)
+            $utf8 = New-Object System.Text.UTF8Encoding $false
+            if ($Utf16 -and $bytes.Length -ge 2 -and $bytes[0] -eq 255 -and $bytes[1] -eq 254) {
+              $text = [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2)
+            } else {
+              $text = $utf8.GetString($bytes)
+            }
+            $text = $text.Replace("`r`n", "`n").Replace("`r", "`n")
+            if (-not $text.EndsWith("`n")) { $text += "`n" }
+            [System.IO.File]::WriteAllText($Path, $text, $utf8)
+          }
+          $root = Join-Path $src "Norrdisk"
+          Convert-NorrTextFile (Join-Path $root "YesDialog.c") $true
+          Convert-NorrTextFile (Join-Path $root "PartDialog.c") $true
+          Convert-NorrTextFile (Join-Path $root "PhyDrive.c") $false
+          foreach ($mf in @("Norrdisk32.manifest","Norrdisk64.manifest","NorrdiskArm.manifest","NorrdiskArm64.manifest")) {
+            Convert-NorrTextFile (Join-Path $root "Res\$mf") $false
+          }
+          $patch = Join-Path $env:GITHUB_WORKSPACE "norrdisk\aurora-ui.patch"
+          git -C $src apply --whitespace=nowarn $patch
+          if ($LASTEXITCODE -ne 0) { throw "git apply exit $LASTEXITCODE" }
+
           $proj = Join-Path $src "Norrdisk\Norrdisk.vcxproj"
           if (-not (Test-Path $proj)) { throw "project not found: $proj" }
 
@@ -80,6 +104,122 @@ jobs:
           path: |
             dist/windows/Norrdisk.exe
             dist/windows/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Screenshot main window
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          Add-Type -AssemblyName System.Drawing
+          $cs = @(
+            'using System;'
+            'using System.Runtime.InteropServices;'
+            'using System.Text;'
+            'public class NorrShot {'
+            '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);'
+            '  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);'
+            '  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);'
+            '  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);'
+            '  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);'
+            '  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);'
+            '  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);'
+            '  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);'
+            '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);'
+            '  public struct RECT { public int L; public int T; public int R; public int B; }'
+            '}'
+          ) -join "`n"
+          Add-Type -TypeDefinition $cs
+
+          $exe = Join-Path $env:GITHUB_WORKSPACE "dist\windows\Norrdisk.exe"
+          $shotDir = Join-Path $env:GITHUB_WORKSPACE "dist\screenshots"
+          New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
+          $proc = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+          $hwnd = [IntPtr]::Zero
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            $hwnd = [NorrShot]::FindWindow($null, "Norrdisk")
+            if ($hwnd -ne [IntPtr]::Zero) { break }
+          }
+          if ($hwnd -eq [IntPtr]::Zero) { throw "main window did not appear" }
+          # SW_RESTORE, then move on-screen without resizing. Do not click Install or Update.
+          [NorrShot]::ShowWindow($hwnd, 9) | Out-Null
+          [NorrShot]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 0, 0, 0x0001) | Out-Null
+          Start-Sleep -Milliseconds 800
+
+          function Get-CtrlText([IntPtr]$owner, [int]$id) {
+            $child = [NorrShot]::GetDlgItem($owner, $id)
+            $sb = New-Object System.Text.StringBuilder 256
+            [void][NorrShot]::GetWindowText($child, $sb, $sb.Capacity)
+            return $sb.ToString()
+          }
+          function Save-Window([IntPtr]$h, [string]$path) {
+            $rect = New-Object NorrShot+RECT
+            if (-not [NorrShot]::GetWindowRect($h, [ref]$rect)) { throw "GetWindowRect failed" }
+            $w = $rect.R - $rect.L
+            $ht = $rect.B - $rect.T
+            if ($w -lt 200 -or $ht -lt 200) { throw "window too small ${w}x${ht}" }
+            $bmp = New-Object System.Drawing.Bitmap $w, $ht
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            $printed = [NorrShot]::PrintWindow($h, $hdc, 2)
+            $g.ReleaseHdc($hdc)
+            $g.Dispose()
+            if (-not $printed) {
+              $g2 = [System.Drawing.Graphics]::FromImage($bmp)
+              $g2.CopyFromScreen($rect.L, $rect.T, 0, 0, (New-Object System.Drawing.Size $w, $ht))
+              $g2.Dispose()
+            }
+            $min = 255; $max = 0; $n = 0
+            for ($y = 0; $y -lt $ht; $y += 10) {
+              for ($x = 0; $x -lt $w; $x += 10) {
+                $c = $bmp.GetPixel($x, $y)
+                $lum = [int]$c.R + $c.G + $c.B
+                if ($lum -lt $min) { $min = $lum }
+                if ($lum -gt $max) { $max = $lum }
+                $n++
+              }
+            }
+            if (($max - $min) -lt 24) { throw "screenshot looks blank ($path spread $($max-$min))" }
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            Write-Host "saved $path ${w}x${ht} samples=$n spread=$($max-$min)"
+          }
+
+          $install = Get-CtrlText $hwnd 1005
+          $update = Get-CtrlText $hwnd 1004
+          Write-Host "sv buttons: [$install] [$update]"
+          if ($install -ne "Installera" -or $update -ne "Uppdatera") {
+            throw "Swedish labels missing: [$install] [$update]"
+          }
+          Save-Window $hwnd (Join-Path $shotDir "norrdisk-sv.png")
+
+          # 0xB000 is the first language after alphabetic sort (English). 0x0111 is WM_COMMAND.
+          [void][NorrShot]::SendMessage($hwnd, 0x0111, [IntPtr]0xB000, [IntPtr]::Zero)
+          Start-Sleep -Milliseconds 600
+          $installEn = Get-CtrlText $hwnd 1005
+          if ($installEn -ne "Install") {
+            [void][NorrShot]::SendMessage($hwnd, 0x0111, [IntPtr]0xB001, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 600
+            $installEn = Get-CtrlText $hwnd 1005
+          }
+          $updateEn = Get-CtrlText $hwnd 1004
+          Write-Host "en buttons: [$installEn] [$updateEn]"
+          if ($installEn -ne "Install" -or $updateEn -ne "Update") {
+            throw "English labels did not appear"
+          }
+          Save-Window $hwnd (Join-Path $shotDir "norrdisk-en.png")
+
+          [void][NorrShot]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+          if (-not $proc.WaitForExit(20000)) {
+            throw "Norrdisk.exe did not close"
+          }
+          Write-Host "Norrdisk.exe exit $($proc.ExitCode)"
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Norrdisk-screenshots
+          path: dist/screenshots/*.png
           if-no-files-found: error
 
   linux:
