@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Emil Nordlund <172307069+northerstas@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 00:00:00 +0000
+Subject: [PATCH] norr: ASCII-only Swedish texts on the EFI text console
+
+The EFI text console of some firmware (e.g. ASUS) drops characters it cannot
+draw, so the Swedish letters a-ring, a-diaeresis and o-diaeresis vanished from
+the Swedish warning screen and the start-up error texts. The affected Swedish
+texts now use a and o instead of the accented letters. Texts shown in the
+graphical menu (gfxterm) and all English texts are unchanged.
+---
+diff -ruN a/grub-core/norr/norr_cmd.c b/grub-core/norr/norr_cmd.c
+--- a/grub-core/norr/norr_cmd.c
++++ b/grub-core/norr/norr_cmd.c
+@@ -386,7 +386,7 @@
+         grub_printf("%s\n", NORR_WARNING);
+         grub_printf("%s\n\n\n", NORR_WARNING);
+ 
+-        grub_printf(NORR_L("Detta är ingen giltig Norrsticka (fel %d).\n", "This is not a valid Norrsticka (error %d).\n"), ret);
++        grub_printf(NORR_L("Detta ar ingen giltig Norrsticka (fel %d).\n", "This is not a valid Norrsticka (error %d).\n"), ret);
+         grub_printf(NORR_L("Felmeddelande: <%s>\n\n", "Error message: <%s>\n\n"), msg);
+         grub_printf("%s", NORR_L("Installera om stickan med Norrsticka-installern.\n", "Reinstall the stick with the Norrsticka installer.\n"));
+         grub_refresh();
+@@ -442,7 +442,7 @@
+     }
+     if (!file)
+     {
+-        return norr_set_check_result(3 | 0x1000, NORR_L("Filen norr/norr.cpio kunde inte öppnas i NORREFI-partitionen", "File norr/norr.cpio open failed in NORREFI partition"));
++        return norr_set_check_result(3 | 0x1000, NORR_L("Filen norr/norr.cpio kunde inte oppnas i NORREFI-partitionen", "File norr/norr.cpio open failed in NORREFI partition"));
+     }
+ 
+     if (NULL == grub_strstr(file->fs->name, "fat"))
+@@ -454,7 +454,7 @@
+     partition = dev->disk->partition;
+     if (partition->number != 0 || partition->start != 2048)
+     {
+-        return norr_set_check_result(5, NORR_L("Norrsticka-partitionen börjar inte vid 1 MB", "Norrsticka partition does not start at 1MB"));
++        return norr_set_check_result(5, NORR_L("Norrsticka-partitionen borjar inte vid 1 MB", "Norrsticka partition does not start at 1MB"));
+     }
+ 
+     if (workaround)
+@@ -504,7 +504,7 @@
+         dev2 = grub_device_open(devname);
+         if (!dev2)
+         {
+-            return norr_set_check_result(8, NORR_L("Disken kunde inte öppnas", "Disk open failed"));
++            return norr_set_check_result(8, NORR_L("Disken kunde inte oppnas", "Disk open failed"));
+         }
+ 
+         fs = grub_fs_probe(dev2);
+@@ -518,7 +518,7 @@
+         if ((!label) || grub_strncmp("NORREFI", label, 7))
+         {
+             grub_device_close(dev2);
+-            return norr_set_check_result(10, NORR_L("Partitionsnamnet är inte NORREFI", "Partition name is not NORREFI"));
++            return norr_set_check_result(10, NORR_L("Partitionsnamnet ar inte NORREFI", "Partition name is not NORREFI"));
+         }
+ 
+         grub_device_close(dev2);
+@@ -528,7 +528,7 @@
+     disk = grub_disk_open(dev->disk->name);
+     if (!disk)
+     {
+-        return norr_set_check_result(11, NORR_L("Disken kunde inte öppnas", "Disk open failed"));
++        return norr_set_check_result(11, NORR_L("Disken kunde inte oppnas", "Disk open failed"));
+     }
+ 
+     grub_memset(mbr, 0, 512);
+@@ -571,7 +571,7 @@
+ 
+         disk = grub_disk_open(dev->disk->name);
+         if (!disk)
+-            return norr_set_check_result(11, NORR_L("Disken kunde inte öppnas", "Disk open failed"));
++            return norr_set_check_result(11, NORR_L("Disken kunde inte oppnas", "Disk open failed"));
+         gap = grub_malloc(2047 * 512);
+         if (!gap)
+         {
+@@ -582,7 +582,7 @@
+         {
+             grub_free(gap);
+             grub_disk_close(disk);
+-            return norr_set_check_result(12, NORR_L("MBR-kontrollen misslyckades (läsning av sektor 1-2047)", "MBR check failed (gap read)"));
++            return norr_set_check_result(12, NORR_L("MBR-kontrollen misslyckades (lasning av sektor 1-2047)", "MBR check failed (gap read)"));
+         }
+         grub_disk_close(disk);
+         for (i = 0; i < 2047 * 512; i++)
+@@ -3276,7 +3276,7 @@
+     grub_printf("\n\n\n");
+     grub_printf("%s", NORR_L(" 1 --- Avsluta GRUB\n", " 1 --- Exit GRUB\n"));
+     grub_printf("%s", NORR_L(" 2 --- Starta om\n", " 2 --- Reboot\n"));
+-    grub_printf("%s", NORR_L(" 3 --- Stäng av\n", " 3 --- Shut down\n"));
++    grub_printf("%s", NORR_L(" 3 --- Stang av\n", " 3 --- Shut down\n"));
+     grub_printf("%s", NORR_L("Ange ditt val: ", "Please enter your choice: "));
+     grub_refresh();
+ 
+diff -ruN a/grub-core/norr/norr_plugin.c b/grub-core/norr/norr_plugin.c
+--- a/grub-core/norr/norr_plugin.c
++++ b/grub-core/norr/norr_plugin.c
+@@ -199,25 +199,25 @@
+     { "NORRLANG_UEFI_RES_LOCK_1024_768", "Fast 1024 x 768" },
+     { "NORRLANG_UEFI_RES_LOCK_BE1024_768", "Minst 1024 x 768" },
+     { "NORRLANG_PRESS_ENTER_CONTINUE", "tryck Enter för att fortsätta ......" },
+-    { "NORRLANG_SB_BLOCKED_TITLE", "SECURE BOOT stoppade den här avbilden" },
++    { "NORRLANG_SB_BLOCKED_TITLE", "SECURE BOOT stoppade den har avbilden" },
+     { "NORRLANG_SB_BLOCKED_1", "Osignerad eller nekad EFI-startfil." },
+-    { "NORRLANG_SB_BLOCKED_2", "Om du litar på källan: stäng av" },
+-    { "NORRLANG_SB_BLOCKED_3", "Secure Boot i firmware och försök igen." },
++    { "NORRLANG_SB_BLOCKED_2", "Om du litar pa kallan: stang av" },
++    { "NORRLANG_SB_BLOCKED_3", "Secure Boot i firmware och forsok igen." },
+     { "NORRLANG_BOOT_MISSING_TITLE", "Startfilen saknas eller misslyckades" },
+-    { "NORRLANG_NO_EFI_FILE", "Ingen användbar EFI-startfil" },
+-    { "NORRLANG_RETURN_TO_NORR", "Tryck Enter för att återgå till Norrsticka" },
++    { "NORRLANG_NO_EFI_FILE", "Ingen anvandbar EFI-startfil" },
++    { "NORRLANG_RETURN_TO_NORR", "Tryck Enter for att aterga till Norrsticka" },
+     { "NORRLANG_CHAIN_EMPTY", "Kedjeladdningen misslyckades (tom)" },
+     { "NORRLANG_ISO_SIZE_INVALID", "Ogiltig storlek på ISO-filen. Är filen skadad?" },
+     { "NORRLANG_NAME_UNSUPPORTED", "ISO-filens namn får inte innehålla mellanslag eller tecken utanför ASCII." },
+     { "NORRLANG_UEFI_ONLY", "Den här IMG-filen stöds bara i UEFI-läge." },
+-    { "NORRLANG_STEAMOS_SB", "SteamOS stöds inte med Secure Boot (osignerad kärna, btrfs stöds inte)." },
+-    { "NORRLANG_OWN_GRUB_NOT_USED", "Avbildens egen GRUB-konfiguration används inte." },
+-    { "NORRLANG_TAILS_VERSION", "Tails: versionen stöds inte (bara Tails 7.15.1 stöds)." },
+-    { "NORRLANG_TAILS_UUID", "Tails: filsystemets UUID i avbilden kunde inte läsas." },
+-    { "NORRLANG_LOAD_KERNEL", "Läser in Linuxkärnan..." },
+-    { "NORRLANG_LOAD_INITRD", "Läser in initramfs..." },
++    { "NORRLANG_STEAMOS_SB", "SteamOS stods inte med Secure Boot (osignerad karna, btrfs stods inte)." },
++    { "NORRLANG_OWN_GRUB_NOT_USED", "Avbildens egen GRUB-konfiguration anvands inte." },
++    { "NORRLANG_TAILS_VERSION", "Tails: versionen stods inte (bara Tails 7.15.1 stods)." },
++    { "NORRLANG_TAILS_UUID", "Tails: filsystemets UUID i avbilden kunde inte lasas." },
++    { "NORRLANG_LOAD_KERNEL", "Laser in Linuxkarnan..." },
++    { "NORRLANG_LOAD_INITRD", "Laser in initramfs..." },
+     { "NORRLANG_BOOTING", "Startar..." },
+-    { "NORRLANG_TAILS_LOAD_FAIL", "Tails: kärnan eller initramfs kunde inte läsas in (nekad av Secure Boot eller saknas)." },
++    { "NORRLANG_TAILS_LOAD_FAIL", "Tails: karnan eller initramfs kunde inte lasas in (nekad av Secure Boot eller saknas)." },
+     { "NORRLANG_NO_ISO", "Inga ISO/IMG-filer hittades." },
+     { "NORRLANG_NO_ISO_FS", "Filsystemet stöds inte." },
+     { "NORRLANG_NO_ISO_CHECK_ROOT", "Inga ISO/IMG-filer i sökroten." },

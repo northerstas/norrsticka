@@ -1,0 +1,60 @@
+file	sha256	origin	source
+COPYING	3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986	GNU GPL v3 (licenstext)	licenstext för GPL-3.0
+NOTES.md	ef120016dabaa8daf09e18cf0e797616ee5c0a72e603aeaf794b1afff3957849	Norrsticka	beskrivning av källarkivet
+NOTICE	5bb489fc8525f4eb08e629b857d4b8a85e51147d4dc7eb20cb73afcd196dd4d9	Norrsticka (upphov)	upphovs- och licensnotiser
+cert/norrsticka_sb.cer	4d4245e8b7a368715b1923c6be5814b3dab0834cde32765e7c1ad9793f58b023	Norrsticka (publikt certifikat, DER)	Secure Boot-certifikat CN=Norrsticka Secure Boot, O=Emil (för db/MOK-registrering)
+cert/norrsticka_sb.crt	756fbbce3e317c473dd972a281214d0c00890d5864f75c6166863b931436ae5a	Norrsticka (publikt certifikat, PEM)	samma certifikat i PEM
+norrdisk/Norrdisk_src.tgz	2c18ea37fc752f0ac21952d7f1e6f40e05bb079883e0200ec418c141df458fc3	Norrsticka (Windows-källa)	komplett Windows-källa för Norrdisk.exe (P2-pin 71758c1a)
+norrsticka/REPACK_MAP.upstream-base.tsv	063096967ce6ebef496e4bc28ffde8107c8aae4814d0e2d695d3f7c0f62f26e1	Norrsticka	omdöpta/ändrade filer i delmängden: sökväg, original-sha256, ompackad sha256
+norrsticka/upstream-base-1.1.18-6116894a-subset.tar.xz	8d3fe44bded2ce0c92b570f25853052b425b0630d830ef472a51b209c86ec1bc	uppströmsbas 1.1.18 (commit 6116894a), delmängd, ompackad	original sha256 9e9bba499cf27d62da96462c2e44a40f3b8d0f05347914bc53fdae5894f70795; ompackad med omdöpta sökvägar, norr-namn och engelska kommentarer (se REPACK_MAP)
+patches/0014-busybox-mount-no-nfs-resolve.patch	35ca4875dca0960c199c7982fc221d9020a281652507ae75f7f3e13242b2bf0f	Norrsticka (patch)	patch som används av cpio_x86_inner.sh (kommentar utan uppströmsnamn)
+patches/0015-unsquashfs-norr-musl-stdint.patch	1abc81a3df6cc17276a396aa3e1fe6b57ce03ac8d6abefd31b4d058089872253	Norrsticka (patch)	patch som används av cpio_x86_inner.sh (omdöpt, innehåll oförändrat)
+patches/edk2-stable201911/0001-basetools-python3-and-gcc-compat.patch	ecb941ffb6cb5ebd728bde2de15a1758139649718fb6b76ae941b8fa5f5b7591	Norrsticka (patch)	BaseTools Python 3 och GCC-anpassning
+patches/edk2-stable201911/0002-norr-application-and-dsc.patch	41713d667ef273ff72b5ce070d5b4ec6616d5d6ae476e859facb64e4b7a74c89	Norrsticka (patch)	Norr-applikationen och DSC-raden
+patches/edk2-stable201911/series	c016cd2c5293349d771f2e4542902b4831e2db27583c01c179e3a60f3709644f	Norrsticka (patch)	patchordning för edk2
+patches/grub-2.14/0001-norr-module-and-related-grub-changes.patch	ec45ac91c58d1d97321ee33adcea9466426a6af7272c897baf913099f7efff8e	Norrsticka (patch)	Norrstickas ändringar mot GRUB 2.14 (sv/en-meny och meddelanden, norr-namn, inga nätverksmoduler)
+patches/grub-2.14/0002-norr-short-empty-menu-texts.patch	b5a36ce483f601f10d8f30201250c57bfa4139c53e79f5ca5a7f442768a4f1aa	Norrsticka (patch)	korta tom-meny-texter sv/en som ryms i menykolumnen
+patches/grub-2.14/0003-norr-ascii-efi-console-texts.patch	c3a20a7e5005be32eba96e12a1cfaaedc212491ebea14164d81764e26c2ff62f	Norrsticka (patch)	svenska texter på EFI-textkonsolen utan å/ä/ö (firmware tappar tecknen)
+patches/grub-2.14/series	cc80419465e4ccf80b84ea5aa8a6894012d42dc5f742aaba76f5107cd9a933ed	Norrsticka (patch)	ordning för GRUB-patcharna (0001, 0002, 0003)
+patches/norr-fork-squashfs-tools-4.4.diff	36a5e5a24be5ba2d3240767402979e255ba348fef97b34dcdf2f86140e6e84ae	Norrsticka (patch)	skillnad mellan squashfs-tools 4.4 och forken i delmängden (nya namn)
+patches/norrjump/norrjump-0001-norrsticka-changes.patch	c42b1bdcb30913e42540b1b53e8f60fd146fd77b4873ff9b6a198992fb149570	Norrsticka (patch)	delmängdens norrjump -> skeppad norrjump64.exe (MinGW-bygge, NRLRI)
+patches/norrtool/norrtool-0001-norrsticka-changes.patch	ab41eb39a8fc54026d8c3be94105396218ae5e6b4991f0a9a309feacf3b88ac1	Norrsticka (patch)	delmängdens NorrTool -> skeppad norrtool_64 (Norr-GUID, NR_LINUX_DISK_*, bigblock, e3c, musl-stdint)
+recipes/TOOLCHAIN_PINS.md	32f9ae899b226876c269750b4b049f1a7681f2b1a77de1655c179a35e2990b2b	Norrsticka (recept)	verktygskedjepinnar för norrtool_64 och norrjump64.exe
+recipes/edk2/README.md	98d00a918ae368c9f3fe630ec0f5e47b304b01b79d7b362cfdad2e0ecb70bc39	Norrsticka (recept)	hur norr_x64 byggs från detta arkiv
+recipes/grub/README.md	d984ab1d86d608066828464ba50fa313f7698b0c54fa5214c18208e034a5f3c0	Norrsticka (recept)	hur grubx64 byggs från detta arkiv
+recipes/grub/grub.cfg	9d3b8545345986ec0ce7d94ec0c52ae0a8b28738ae77a45f9ed3fa0f64e10676	Norrsticka	grub/grub.cfg på P2
+recipes/grub/memdisk.tar	6c6ad36e92922298e8661fb2363b78ed12a5300d783189c7689778c09e38518a	Norrsticka (data)	menytema i grubx64 memdisk (Inter-typsnitt, OFL), med Windows-ikonen
+recipes/grub/mkimage_modules.txt	519992e6bce8601183c58b4e11bf90b154b7bdb905f155c0f996591d7affd4c9	Norrsticka (recept)	modullista till grub-mkimage
+recipes/grub/mkimage_modules_closure.txt	bfd42d9c6333efa076b85dea05318c8db58519868250f458841a3cd5ec0d4fb1	Norrsticka (recept)	moduler efter beroenden (inga net/efinet/tftp/http)
+recipes/grub/sbat.csv	b99e847de0b7cc4cf8059b40e306e26b74db2200ca069070a67e8a1865b95618	Norrsticka (recept)	SBAT till grub-mkimage
+recipes/grub/theme_icon_win/README.md	2d6849c2399243d2a4897f86df8b86fc9a6e1a9e2697a8d03176153831353085	Norrsticka (recept)	beskrivning av Windows-ikonen i temat
+recipes/grub/theme_icon_win/mk_winicon_v3.py	706292687cdd28211c2f5d04f2ef9ace7a6b2cf36be54379a3095de779cc8892	Norrsticka (recept)	skript som gör 36x36 RGBA-ikon av ritningen
+recipes/grub/theme_icon_win/norr_win_icon_v3.jpg	6514604ac4461edcd3d61529291254c9dfade7b7e5cecb0cafbaba122895abf3	Norrsticka (data)	egen ritning av Windows-ikonen (Win med USB-stickor som W:ets yttre ben)
+recipes/grub/theme_icon_win/os_windows.png	fa85cb61bcd197c038989abf6c84fdb8632ab98f4fb5cf48ce59064e7f866bb0	Norrsticka (data)	färdig 36x36-ikon (norr-theme/icons/os_windows.png)
+recipes/norrjump/build_norrjump.sh	feda1de8802cdaf87b68045214385e12d9c9b9606e69da817ff6799ae9f2c46a	Norrsticka (recept)	referensbygge norrjump64.exe (MinGW-w64 gcc 12-win32) -> bbf6781d
+recipes/norrtool/build_norrtool.sh	441f3ba2133976f6143b75fc4413899932a1879e7fcb62899867baa12d6ef0db	Norrsticka (recept)	referensbygge norrtool_64 (musl 1.2.6, kheaders 6.12.94-1) -> c7e8c5c2
+recipes/x86cpio-tools/cpio_x86_inner.sh	8ca77853b919f284e0f892916bdd81c4fce6add6c9d6e5f3889e6659a5c7c816	Norrsticka (recept)	recept för de 11 binärerna i norr_x86.cpio (norrtool_64 med patches/norrtool)
+upstream/LVM2.2.03.35.tgz	ebf28b3427535e2b5abd9991cd839b61622a0dbfb8c86df0f7af1f69dcaa8371	uppström: LVM2.2.03.35.tgz	uppströmskälla till cpio_x86_inner.sh
+upstream/busybox-1.38.0.tar.bz2	34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2	uppström: busybox-1.38.0.tar.bz2	uppströmskälla till cpio_x86_inner.sh
+upstream/edk2-edk2-stable201911.zip	c6f691aa91afbaab811a369fe729f61d8e5b58bb5ad79a45446c9ee849c1a60b	uppström: TianoCore edk2-stable201911	uppströmskälla till norr_x64
+upstream/exfatprogs-1.2.9.tar.xz	d9a42197c6ff9e6a8e923789413008e317415cf7a4ab85c486c5ffcaf49ca175	uppström: exfatprogs 1.2.9 (GitHub-release)	källa till tool/mkfs.exfat i Linux-paketet
+upstream/exfatprogs-1.2.9.tar.xz.asc	e84c3ad0ee6503df100fa69d0eee5edea689fc2034fbfd63729add9f93b727cd	uppström: exfatprogs 1.2.9-signatur	signatur till exfatprogs-1.2.9.tar.xz
+upstream/exfatprogs-1.2.9.tar.xz.sha256	c164e19b249a7fc85fe5a20745357163db50a55552474f9c06f4b9a13f817422	uppström: exfatprogs 1.2.9-checksumma	publicerad sha256 för exfatprogs-1.2.9.tar.xz
+upstream/exfatprogs_1.2.9-1+deb13u1.debian.tar.xz	ad75dfb061804fabe98e7b32cb83d9985a606ab5c5c308939ffc5028316e2c19	uppström: Debian exfatprogs 1.2.9-1+deb13u1	Debian-patch windows-compat-use-512-sector-size som mkfs.exfat byggdes med
+upstream/exfatprogs_1.2.9-1+deb13u1.dsc	d3884d675b5f191f2414b46738b64022204c2395c55480510465480299660791	uppström: Debian exfatprogs 1.2.9-1+deb13u1 (.dsc)	källpaketsbeskrivning med sha för orig och debian-tarboll
+upstream/fuse-2.9.9.tar.gz	d0e69d5d608cc22ff4843791ad097f554dd32540ddc9bed7638cc6fea7c1b4b5	uppström: fuse-2.9.9.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/grub-2.14.tar.xz	bc8d3c73535b8838d8c8e2654d73edc4e6ae8c8acdb45d5df5dc9a1547446d43	uppström: GNU GRUB 2.14	uppströmskälla till grubx64
+upstream/grub-2.14.tar.xz.sig	f933ac49593f3459f6b99fcdd54d2fd05d7dd0e3fe5828c0151e801b92b7404a	uppström: GNU GRUB 2.14-signatur	signatur till grub-2.14.tar.xz
+upstream/lunzip-1.15.tar.gz	fdb930b87672a238a54c4b86d63df1c86038ff577d512adbc8e2c754c046d8f2	uppström: lunzip-1.15.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/lz4-1.10.0.tar.gz	537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b	uppström: lz4-1.10.0.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/lzo-2.10.tar.gz	c0f892943208266f9b6543b3ae308fab6284c5c90e627931446fb49b4221a072	uppström: lzo-2.10.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/musl-1.2.6.tar.gz	d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a	uppström: musl-1.2.6.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/shim-16.1-2.el9.src.rpm	244f90932602740116cb28645264491a26fc2049afc0b584b6154827a9dc396e	uppström: Rocky Linux 9 shim 16.1-2.el9 (SRPM)	källa till P2:EFI/BOOT/BOOTX64.EFI och mmx64.efi
+upstream/shim-unsigned-x64-16.1-1.el9.src.rpm	37ceec38ad2e3d80f7ea62c5329b8270ce9a14045c487e3910c292a2f18291ac	uppström: Rocky Linux 9 shim-unsigned-x64 16.1-1.el9 (SRPM)	osignerad shim-källa som shim-x64 bygger på
+upstream/squashfs4.4.tar.gz	a7fa4845e9908523c38d4acf92f8a41fdfcd19def41bd5090d7ad767a6dc75c3	uppström: squashfs4.4.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/xz-5.8.4.tar.gz	0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9	uppström: xz-5.8.4.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/xz-embedded-v2024-12-30.tar.gz	ee12fa8c49c9c0ef4a144af4234d2530d786c1ce14247a7d5fc92a946628977d	uppström: xz-embedded-v2024-12-30.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/zlib-1.3.1.tar.gz	9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23	uppström: zlib-1.3.1.tar.gz	uppströmskälla till cpio_x86_inner.sh
+upstream/zstd-1.5.7.tar.gz	eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3	uppström: zstd-1.5.7.tar.gz	uppströmskälla till cpio_x86_inner.sh
+verify/MANIFEST.x86cpio.sha256	58c4b22d71695d95ba8303e55cc6db421d0acd6ade36be54118c894a2a68ee79	Norrsticka (verifieringsdata)	används av cpio_x86_inner.sh
+verify/busybox/busybox-1.32.0-norr-cpio.config	d3c42c2e6eb6120954a042ae5c530f65aa87bdf4bcac6e38cebfffa95f268021	Norrsticka (verifieringsdata)	används av cpio_x86_inner.sh (omdöpt, innehåll oförändrat)

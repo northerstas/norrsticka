@@ -1,0 +1,2 @@
+blocklist norr test true regexp newc search at_keyboard usb_keyboard gcry_md5 hashsum gzio xzio lzopio read halt sleep serial terminfo password_pbkdf2 gcry_sha512 pbkdf2 part_gpt part_msdos ls loopback minicmd linux relocator iso9660 udf acpi mmap trig fat exfat fshelp efifwsetup reboot echo configfile normal terminal gettext chain priority_queue bufio datetime cat extcmd crypto boot
+memdisk tar gfxterm gfxterm_background gfxmenu font png bitmap bitmap_scale video video_fb video_colors efi_gop efi_uga

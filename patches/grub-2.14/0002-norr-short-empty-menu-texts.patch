@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Emil Nordlund <172307069+northerstas@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 00:00:00 +0000
+Subject: [PATCH] norr: short empty-menu texts that fit the menu column
+
+One short sentence per case (no files, unsupported file system, search root)
+plus "Press Enter to restart." in English and Swedish. The old texts were
+clipped at 1280x720 and 1920x1080/1200. Adds NORRLANG_NO_ISO_FS.
+---
+--- a/grub-core/norr/norr_plugin.c
++++ b/grub-core/norr/norr_plugin.c
+@@ -131,9 +131,10 @@
+     { "NORRLANG_LOAD_INITRD", "Loading the initramfs..." },
+     { "NORRLANG_BOOTING", "Booting..." },
+     { "NORRLANG_TAILS_LOAD_FAIL", "Tails: the kernel or initramfs could not be loaded (refused by Secure Boot or missing)." },
+-    { "NORRLANG_NO_ISO", "No ISO or supported IMG files found" },
+-    { "NORRLANG_NO_ISO_CHECK_ROOT", "please check the search root setting" },
+-    { "NORRLANG_PRESS_ENTER_REBOOT", "(Press Enter to reboot ...)" },
++    { "NORRLANG_NO_ISO", "No ISO/IMG files found." },
++    { "NORRLANG_NO_ISO_FS", "Unsupported file system." },
++    { "NORRLANG_NO_ISO_CHECK_ROOT", "No ISO/IMG files in search root." },
++    { "NORRLANG_PRESS_ENTER_REBOOT", "Press Enter to restart." },
+     { "NORRLANG_REBOOTING", "Rebooting ..." },
+     { NULL, NULL }
+ };
+@@ -217,9 +218,10 @@
+     { "NORRLANG_LOAD_INITRD", "Läser in initramfs..." },
+     { "NORRLANG_BOOTING", "Startar..." },
+     { "NORRLANG_TAILS_LOAD_FAIL", "Tails: kärnan eller initramfs kunde inte läsas in (nekad av Secure Boot eller saknas)." },
+-    { "NORRLANG_NO_ISO", "Inga ISO-filer eller IMG-filer som stöds hittades" },
+-    { "NORRLANG_NO_ISO_CHECK_ROOT", "kontrollera inställningen för sökrot" },
+-    { "NORRLANG_PRESS_ENTER_REBOOT", "(Tryck Enter för att starta om ...)" },
++    { "NORRLANG_NO_ISO", "Inga ISO/IMG-filer hittades." },
++    { "NORRLANG_NO_ISO_FS", "Filsystemet stöds inte." },
++    { "NORRLANG_NO_ISO_CHECK_ROOT", "Inga ISO/IMG-filer i sökroten." },
++    { "NORRLANG_PRESS_ENTER_REBOOT", "Tryck Enter för omstart." },
+     { "NORRLANG_REBOOTING", "Startar om ..." },
+     { NULL, NULL }
+ };
+--- a/grub-core/normal/menu.c
++++ b/grub-core/normal/menu.c
+@@ -673,7 +673,7 @@
+ norr_menu_relabel_no_iso (grub_menu_t menu)
+ {
+   grub_menu_entry_t e;
+-  const char *s1, *s2 = NULL, *s3;
++  const char *s1, *s3;
+   char *t;
+ 
+   for (e = menu->entry_list; e; e = e->next)
+@@ -682,19 +682,18 @@
+   if (!e)
+     return;
+ 
+-  s1 = grub_env_get ("NORRLANG_NO_ISO");
+-  s3 = grub_env_get ("NORRLANG_PRESS_ENTER_REBOOT");
++  /* En kort mening per fall (ryms i menykolumnen vid 1280 och 1920) */
+   if (grub_env_get ("NORR_NO_ISO_TIP") && grub_env_get ("NORR_NO_ISO_TIP")[0])
+-    s2 = grub_env_get ("NORR_NO_ISO_TIP");
++    s1 = grub_env_get ("NORRLANG_NO_ISO_FS");
+   else if (grub_env_get ("NORR_DEFAULT_SEARCH_ROOT") && grub_env_get ("NORR_DEFAULT_SEARCH_ROOT")[0])
+-    s2 = grub_env_get ("NORRLANG_NO_ISO_CHECK_ROOT");
++    s1 = grub_env_get ("NORRLANG_NO_ISO_CHECK_ROOT");
++  else
++    s1 = grub_env_get ("NORRLANG_NO_ISO");
++  s3 = grub_env_get ("NORRLANG_PRESS_ENTER_REBOOT");
+   if (!s1 || !s3)
+     return;
+ 
+-  if (s2)
+-    t = grub_xasprintf ("%s, %s %s", s1, s2, s3);
+-  else
+-    t = grub_xasprintf ("%s %s", s1, s3);
++  t = grub_xasprintf ("%s %s", s1, s3);
+   if (!t)
+     {
+       grub_errno = GRUB_ERR_NONE;

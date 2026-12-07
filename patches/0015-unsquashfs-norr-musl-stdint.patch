@@ -1,0 +1,12 @@
+--- a/SQUASHFS/squashfs-tools-4.4/squashfs-tools/unsquashfs.c	2026-10-15 22:45:23.674475294 +0200
++++ b/SQUASHFS/squashfs-tools-4.4/squashfs-tools/unsquashfs.c	2026-10-15 22:45:23.674475294 +0200
+@@ -41,8 +41,7 @@
+ #include <ctype.h>
+ 
+ 
+-typedef unsigned long long uint64_t;
+-typedef unsigned int    uint32_t;
++#include <stdint.h>  /* 0015: use libc fixed-width types (musl x86_64) */
+ 
+ static int verbose = 0;
+ #define debug(fmt, ...) if(verbose) printf(fmt, ##__VA_ARGS__)

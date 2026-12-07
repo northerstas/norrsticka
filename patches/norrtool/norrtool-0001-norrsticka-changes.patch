@@ -1,0 +1,365 @@
+diff -ruN pa/a/NorrTool/norrdm.c pb/b/NorrTool/norrdm.c
+--- a/NorrTool/norrdm.c
++++ b/NorrTool/norrdm.c
+@@ -43,11 +43,15 @@
+ #endif
+ 
+ #ifndef USE_DIET_C
++/* r20 E2/G-01: musl-bygge - standardtyper */
++#include <stdint.h>
++#if 0
+ #ifndef __mips__
+ typedef unsigned long long uint64_t;
+ #endif
+ typedef unsigned int    uint32_t;
+ #endif
++#endif
+ 
+ #pragma pack(4)
+ typedef struct norr_img_chunk
+@@ -206,6 +210,7 @@
+ {
+     int i;
+     int fd;
++    ssize_t rd;
+     UINT64 disk_sector = 0;
+ 
+     for (i = 0; i < g_img_chunk_num; i++)
+@@ -217,6 +222,14 @@
+         }
+     }
+ 
++    /* r20 E3/BL-01 L-5: ISO-sektor utanför kartan => fel (förr: tyst läsning av disk-LBA 0) */
++    if (i >= g_img_chunk_num)
++    {
++        fprintf(stderr, "norrdm: iso sector %llu not in image map\n", (_ULL)sector);
++        memset(buf, 0, 2048);
++        return 1;
++    }
++
+     fd = open(g_disk_name, O_RDONLY | O_BINARY);
+     if (fd < 0)
+     {
+@@ -224,11 +237,14 @@
+         return 1;
+     }
+ 
+-    lseek(fd, disk_sector * 512, SEEK_SET);
+-
+-    read(fd, buf, 2048);
+-
++    rd = pread(fd, buf, 2048, (off_t)(disk_sector * 512));
+     close(fd);
++    if (rd != 2048)
++    {
++        fprintf(stderr, "norrdm: short read at disk sector %llu (%d)\n", (_ULL)disk_sector, (int)rd);
++        memset(buf, 0, 2048);
++        return 1;
++    }
+     return 0;
+ }
+ 
+@@ -353,6 +369,12 @@
+     return 0;
+ }
+ 
++/* r20 E3/BL-01: -e läser sammanhängande kartintervall i block om upp till 1 MiB med EN öppen fd
++ * (förr: open+lseek+read(2048)+close per ISO-sektor, ~108k cykler för Alpines modloop).
++ * Fel (sektor utanför kartan, kort läsning, skrivfel) => rc1 och ofullständig utfil tas bort. */
++#define NORRDM_EXTRACT_BUF (1024 * 1024)
++/* r20 E3c (SA E3B-N2): största tillåtna 512-sektor så att disk_sector*512 + NORRDM_EXTRACT_BUF ryms i off_t (int64) */
++#define NORRDM_MAX_DISK_SECTOR ((0x7FFFFFFFFFFFFFFFULL - NORRDM_EXTRACT_BUF) / 512)
+ static int norrdm_extract_iso
+ (
+     const char *img_map_file,
+@@ -362,8 +384,16 @@
+     const char *outfile
+ )
+ {
++    int i;
+     int len;
++    int fd = -1;
++    int ret = 1;
+     FILE *fp = NULL;
++    char *pcBuf = NULL;
++    UINT64 sector = first_sector;
++    UINT64 run, want, disk_sector, disk_avail;
++    ssize_t rd;
++    size_t got;
+ 
+     g_img_chunk = norrdm_get_img_map_data(img_map_file, &len);
+     if (NULL == g_img_chunk)
+@@ -374,32 +404,136 @@
+     strncpy(g_disk_name, diskname, sizeof(g_disk_name) - 1);
+     g_img_chunk_num = len / sizeof(norr_img_chunk);
+ 
++    pcBuf = (char *)malloc(NORRDM_EXTRACT_BUF);
++    if (!pcBuf)
++    {
++        goto end;
++    }
++
++    fd = open(g_disk_name, O_RDONLY | O_BINARY);
++    if (fd < 0)
++    {
++        fprintf(stderr, "Failed to open %s err:%d\n", g_disk_name, errno);
++        goto end;
++    }
++
+     fp = fopen(outfile, "wb");
+     if (fp == NULL)
+     {
+         fprintf(stderr, "Failed to create file %s err:%d\n", outfile, errno);
+-        free(g_img_chunk);
+-        return 1;
++        goto end;
+     }
+ 
+     while (file_size > 0)
+     {
+-        norrdm_read_iso_sector(first_sector++, g_iso_sector_buf);
+-        if (file_size > 2048)
++        for (i = 0; i < g_img_chunk_num; i++)
+         {
+-            fwrite(g_iso_sector_buf, 2048, 1, fp);
+-            file_size -= 2048;
++            if (sector >= g_img_chunk[i].img_start_sector && sector <= g_img_chunk[i].img_end_sector)
++            {
++                break;
++            }
+         }
+-        else
++        if (i >= g_img_chunk_num)
+         {
+-            fwrite(g_iso_sector_buf, 1, file_size, fp);
+-            file_size = 0;
++            fprintf(stderr, "norrdm: iso sector %llu not in image map\n", (_ULL)sector);
++            goto end;
++        }
++
++        /* r20 E3c (SA E3B-N2): ingen wrap i disk_sector eller disk_sector*512 (pread på offset 0) */
++        if (g_img_chunk[i].disk_start_sector > NORRDM_MAX_DISK_SECTOR ||
++            ((sector - g_img_chunk[i].img_start_sector) << 2) > NORRDM_MAX_DISK_SECTOR - g_img_chunk[i].disk_start_sector)
++        {
++            fprintf(stderr, "norrdm: disk sector out of range at iso sector %llu\n", (_ULL)sector);
++            goto end;
++        }
++        disk_sector = ((sector - g_img_chunk[i].img_start_sector) << 2) + g_img_chunk[i].disk_start_sector;
++        /* r20 E3b (SA BL-01 v2 N-1): räkna i UINT64 - img_end_sector=0xFFFFFFFF får inte slå om till 0 (oändlig loop) */
++        run = ((UINT64)g_img_chunk[i].img_end_sector + 1 - sector) * 2048;
++        if (run > NORRDM_EXTRACT_BUF)
++        {
++            run = NORRDM_EXTRACT_BUF;
++        }
++        /* r20 E3b (SA I-3): läs aldrig förbi chunkens disk_end_sector (inkluderad, 512-byte-sektorer) */
++        if (disk_sector > g_img_chunk[i].disk_end_sector)
++        {
++            fprintf(stderr, "norrdm: disk sector %llu beyond chunk end %llu\n", (_ULL)disk_sector, (_ULL)g_img_chunk[i].disk_end_sector);
++            goto end;
+         }
++        disk_avail = (g_img_chunk[i].disk_end_sector - disk_sector + 1) * 512;
++        if (run > disk_avail)
++        {
++            run = disk_avail;
++        }
++        want = (file_size < run) ? file_size : run;
++        if (want == 0)
++        {
++            fprintf(stderr, "norrdm: no progress at iso sector %llu\n", (_ULL)sector);
++            goto end;
++        }
++        /* r20 E3c (SA E3B-N1): mer data återstår men chunkens diskintervall slutar mitt i en ISO-sektor => fel (annars tyst förskjutning) */
++        if (want < file_size && (want % 2048) != 0)
++        {
++            fprintf(stderr, "norrdm: chunk disk range ends inside iso sector %llu\n", (_ULL)(sector + want / 2048));
++            goto end;
++        }
++
++        got = 0;
++        while (got < want)
++        {
++            rd = pread(fd, pcBuf + got, (size_t)(want - got), (off_t)(disk_sector * 512 + got));
++            if (rd < 0 && errno == EINTR)
++            {
++                continue;
++            }
++            if (rd == 0)
++            {
++                /* r20 E3c (SA E3B-N3): EOF har inget errno */
++                fprintf(stderr, "norrdm: unexpected EOF at disk sector %llu\n", (_ULL)disk_sector);
++                goto end;
++            }
++            if (rd < 0)
++            {
++                fprintf(stderr, "norrdm: read error at disk sector %llu err:%d\n", (_ULL)disk_sector, errno);
++                goto end;
++            }
++            got += (size_t)rd;
++        }
++
++        if (fwrite(pcBuf, 1, (size_t)want, fp) != (size_t)want)
++        {
++            fprintf(stderr, "norrdm: write error %s err:%d\n", outfile, errno);
++            goto end;
++        }
++
++        file_size -= want;
++        sector += (want + 2047) / 2048;
+     }
+ 
+-    fclose(fp);
++    ret = 0;
++
++end:
++    if (fp)
++    {
++        if (fclose(fp) != 0)
++        {
++            ret = 1;
++        }
++        if (ret)
++        {
++            unlink(outfile);
++        }
++    }
++    if (fd >= 0)
++    {
++        close(fd);
++    }
++    if (pcBuf)
++    {
++        free(pcBuf);
++    }
+     free(g_img_chunk);
+-    return 0;
++    g_img_chunk = NULL;
++    return ret;
+ }
+ 
+ static int norrdm_copy_iso
+@@ -860,9 +994,9 @@
+     memset(pstPVD->szEffectiveDate, '0', sizeof(pstPVD->szEffectiveDate));
+ 
+     memset(pstPVD->szVolumeId, ' ', sizeof(pstPVD->szVolumeId));
+-    memcpy(pstPVD->szVolumeId, "Norr", 6);
+-    memcpy(pstPVD->szPublisherId, "NORR", 6);
+-    memcpy(pstPVD->szPreparerId, "https://github.com/northerstas/norrsticka", 41);
++    memcpy(pstPVD->szVolumeId, "Norr", 4);
++    memcpy(pstPVD->szPublisherId, "NORR", 4);
++    memcpy(pstPVD->szPreparerId, "NORRSTICKA", 10);
+ 
+     BISO_FILL_733(pstPVD->uiVolumeSpace, head_sector_num + iso_sector_num);
+     BISO_FILL_723(pstPVD->usVolumeSet, 1);
+@@ -896,7 +1030,7 @@
+         BISO_FILL_733(pstRecord->uiExtent, uiCurrExtent);
+         BISO_FILL_723(pstRecord->uiVolumeSeqNum, 1);
+         pstRecord->ucNameLen = 12;
+-        memcpy(pstRecord->szName, "norr.raw;1", 12);
++        memcpy(pstRecord->szName, "norrdk.raw;1", 12); /* r19: 12 tecken (ucNameLen=12, ucLength=46 oforandrat) */
+ 
+         if (iso_file_size > 0xFFFFF800)
+         {
+diff -ruN pa/a/NorrTool/norrdump.c pb/b/NorrTool/norrdump.c
+--- a/NorrTool/norrdump.c
++++ b/NorrTool/norrdump.c
+@@ -49,7 +49,7 @@
+ static int verbose = 0;
+ #define debug(fmt, ...) if(verbose) printf(fmt, ##__VA_ARGS__)
+ 
+-static norr_guid g_norr_dump_guid = NORR_GUID;
++static norr_guid norr_expected_guid = NORR_GUID;
+ 
+ static const char *g_norr_fs[norr_fs_max] = 
+ {
+@@ -62,10 +62,10 @@
+     uint8_t  chksum = 0;
+     uint8_t *buf = (uint8_t *)param;
+     
+-    if (memcmp(&param->guid, &g_norr_dump_guid, sizeof(norr_guid)))
++    if (memcmp(&param->guid, &norr_expected_guid, sizeof(norr_guid)))
+     {
+         uint8_t *data1 = (uint8_t *)(&param->guid);
+-        uint8_t *data2 = (uint8_t *)(&g_norr_dump_guid);
++        uint8_t *data2 = (uint8_t *)(&norr_expected_guid);
+         
+         for (i = 0; i < 16; i++)
+         {
+diff -ruN pa/a/NorrTool/norrexpand.c pb/b/NorrTool/norrexpand.c
+--- a/NorrTool/norrexpand.c
++++ b/NorrTool/norrexpand.c
+@@ -353,7 +353,7 @@
+     disk_info *node = NULL;
+     value[0] = 0;
+ 
+-    if (strcmp(var, "NORR_LINUX_DISK_SDX_1ST_NONNORR") == 0)
++    if (strcmp(var, "NR_LINUX_DISK_SDX_1ST_NONNORR") == 0)
+     {
+         for (i = 0; i < g_disk_num; i++)
+         {
+@@ -368,7 +368,7 @@
+ 
+         vlog("[Error] %s not found\n", var);
+     }
+-    else if (strcmp(var, "NORR_LINUX_DISK_SDX_1ST_NONUSB") == 0)
++    else if (strcmp(var, "NR_LINUX_DISK_SDX_1ST_NONUSB") == 0)
+     {
+         for (i = 0; i < g_disk_num; i++)
+         {
+@@ -383,7 +383,7 @@
+ 
+         vlog("[Error] %s not found\n", var);
+     }
+-    else if (strcmp(var, "NORR_LINUX_DISK_MAX_SIZE") == 0)
++    else if (strcmp(var, "NR_LINUX_DISK_MAX_SIZE") == 0)
+     {
+         for (i = 0; i < g_disk_num; i++)
+         {
+@@ -406,7 +406,7 @@
+             vlog("[Error] %s not found\n", var);
+         }
+     }
+-    else if (strncmp(var, "NORR_LINUX_DISK_CLOSEST_", 22) == 0)
++    else if (strncmp(var, "NR_LINUX_DISK_CLOSEST_", 22) == 0)
+     {
+         uiDst = strtoul(var + 22, NULL, 10);
+         uiDst = uiDst * (1024ULL * 1024ULL * 1024ULL);
+@@ -446,7 +446,7 @@
+             vlog("[Error] %s not found\n", var);
+         }
+     }
+-    else if (strncmp(var, "NORR_LINUX_DISK_NONNORR_CLOSEST_", 30) == 0)
++    else if (strncmp(var, "NR_LINUX_DISK_NONNORR_CLOSEST_", 30) == 0)
+     {
+         uiDst = strtoul(var + 30, NULL, 10);
+         uiDst = uiDst * (1024ULL * 1024ULL * 1024ULL);
+@@ -550,7 +550,7 @@
+ 
+     while (fgets(line, sizeof(line), fp))
+     {
+-        start = strstr(line, "$$VT_");
++        start = strstr(line, "$$NR_");
+         if (start)
+         {
+             end = strstr(start + 5, "$$");
+diff -ruN pa/a/NorrTool/norrtool.h pb/b/NorrTool/norrtool.h
+--- a/NorrTool/norrtool.h
++++ b/NorrTool/norrtool.h
+@@ -24,15 +24,11 @@
+ #define IS_DIGIT(x) ((x) >= '0' && (x) <= '9')
+ 
+ #ifndef USE_DIET_C
+-#ifndef __mips__
+-typedef unsigned long long uint64_t;
+-#endif
+-typedef unsigned int    uint32_t;
+-typedef unsigned short  uint16_t;
+-typedef unsigned char   uint8_t;
++/* r20 E2/G-01: musl-bygge - standardtyper i stallet for egna typedefs (krock med musl uint64_t) */
++#include <stdint.h>
+ #endif
+ 
+-#define NORR_GUID { 0x77772020, 0x2e77, 0x6576, { 0x6e, 0x74, 0x6f, 0x79, 0x2e, 0x6e, 0x65, 0x74 }}
++#define NORR_GUID { 0x7ef99dff, 0x6819, 0x904e, { 0x0c, 0x81, 0xc8, 0xab, 0x4e, 0x88, 0x89, 0xad }}
+ 
+ typedef enum norr_fs_type
+ {

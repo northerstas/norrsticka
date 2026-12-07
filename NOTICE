@@ -1,0 +1,10 @@
+Norrsticka
+Copyright (C) 2026 Emil (Norrsticka). Licensed under GPL-3.0-or-later (see COPYING).
+
+Based on Ventoy by longpanda (GPLv3)
+
+Upstream components keep their own copyright and licence notices; see the individual source
+tarballs in upstream/, the subset in norrsticka/ and SOURCE_ARCHIVE.tsv.
+Typeface: Inter 4.1, SIL Open Font License 1.1. Linux icon: Tux by Larry Ewing (lewing@isc.tamu.edu)
+and The GIMP. Linux® is a registered trademark of Linus Torvalds. Windows is a trademark of
+Microsoft Corporation. Norrsticka is not affiliated with or endorsed by these projects or companies.
