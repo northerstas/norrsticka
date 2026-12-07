@@ -31,7 +31,7 @@ done
 [[ -n "$OUTDIR" ]] || { echo "need --outdir" >&2; exit 1; }
 
 P2_IMAGE_XZ_SHA256="6432379f29aee15d4abbdd7df68dc3f9f1f0bb4c9fd0c7b7bbf2984fb8f1eddf"
-TOOL_MKFS_EXFAT_SHA256="a40481b9907ce26f5d50a83ff53a1fe8e3b0e39173303ac22ec2272f35427c7a"
+TOOL_MKFS_EXFAT_SHA256="5f69123a1500cf96ea1ac2e0db8b0ecff15c9de2a69d11f557b6e07cdc196c37"
 
 got_payload="$(sha256sum < "$PAYLOAD_XZ" | awk '{print $1}')"
 got_mkfs="$(sha256sum < "$MKFS" | awk '{print $1}')"

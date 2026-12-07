@@ -5,7 +5,7 @@ Norr-EFI, norrjump, norr.cpio) och deras motsvarande källkod, patchar och byggr
 licenses/SOURCE_ARCHIVE.tsv. Källarkivet norrsticka-r21-src.tar.xz tillhandahålls tillsammans med releasen (sha256 c4b8b93bf5b8e44ac16f8883da977e71577f1c5bd0bd26895548136c160b4db7).
 
 Exempel, medföljande exFAT-verktyg:
-  tool/mkfs.exfat  sha256 a40481b9907ce26f5d50a83ff53a1fe8e3b0e39173303ac22ec2272f35427c7a
+  tool/mkfs.exfat  sha256 5f69123a1500cf96ea1ac2e0db8b0ecff15c9de2a69d11f557b6e07cdc196c37
   = exfatprogs 1.2.9 med Debian-patch windows-compat-use-512-sector-size (Debian trixie 1.2.9-1+deb13u1)
     exfatprogs_1.2.9.orig.tar.xz            d9a42197c6ff9e6a8e923789413008e317415cf7a4ab85c486c5ffcaf49ca175
     exfatprogs_1.2.9-1+deb13u1.debian.tar.xz ad75dfb061804fabe98e7b32cb83d9985a606ab5c5c308939ffc5028316e2c19
