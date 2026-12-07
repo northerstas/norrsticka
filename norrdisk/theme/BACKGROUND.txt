@@ -1,0 +1,7 @@
+Window background for Norrdisk.
+
+norr_window_bg.jpg is a compressed composite of two photographs supplied by Emil Nordlund for this window:
+- northern lights over a lake and forest
+- frost, the icy speckled plate
+
+They are not the GRUB menu files in recipes/grub/memdisk.tar. Norrsticka may ship the composite inside Norrdisk.exe.
