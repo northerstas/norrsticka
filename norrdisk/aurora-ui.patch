@@ -1,0 +1,2514 @@
+diff --git a/Norrdisk/NorrLang.c b/Norrdisk/NorrLang.c
+new file mode 100644
+index 0000000..1cc9402
+--- /dev/null
++++ b/Norrdisk/NorrLang.c
+@@ -0,0 +1,180 @@
++/*
++ * NorrLang.c
++ *
++ * Copyright (C) 2026 Emil Nordlund
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include <Windows.h>
++#include "NorrLang.h"
++
++/* Swedish characters are \u escapes so this source file stays ASCII.
++ * The running program receives real UTF-16.
++ * STR_STATUS uses a colon. Progress percent is written after that colon.
++ */
++
++static const WCHAR *const kSv[] =
++{
++    L"Fel",
++    L"Varning",
++    L"Information",
++    L"Fel katalog.",
++    L"Fel katalogtr\u00e4d.",
++    L"Enhet",
++    L"I programmet",
++    L"P\u00e5 stickan",
++    L"Status: Redo",
++    L"Installera",
++    L"Uppdatera",
++    L"Uppdatera Norrsticka p\u00e5 den valda enheten?\r\nISO-filer p\u00e5 Norrsticka-partitionen beh\u00e5lls.",
++    L"En ny installation raderar allt p\u00e5 den valda enheten.",
++    L"\u00c4r du s\u00e4ker? Alla data p\u00e5 enheten g\u00e5r f\u00f6rlorade.",
++    L"Norrsticka \u00e4r installerad.",
++    L"Installationen misslyckades.",
++    L"Norrsticka \u00e4r uppdaterad.",
++    L"Uppdateringen misslyckades.",
++    L"V\u00e4nta tills det p\u00e5g\u00e5ende arbetet \u00e4r klart.",
++    L"Alternativ",
++    L"Secure Boot",
++    L"Partitionsinst\u00e4llningar",
++    L"OK",
++    L"Avbryt",
++    L"L\u00e4mna ledigt utrymme i slutet av disken",
++    L"Ogiltigt v\u00e4rde f\u00f6r ledigt utrymme.",
++    L"Rensa enhet",
++    L"Enheten \u00e4r rensad.",
++    L"Det gick inte att rensa enheten.",
++    L"Partitionsstil",
++    L"MBR st\u00f6der inte diskar st\u00f6rre \u00e4n 2 TB.",
++    L"Visa alla enheter",
++    L"Justera partitioner till 4 KB",
++    L"Kunde inte n\u00e5 tj\u00e4nsten.",
++    L"Ov\u00e4ntat svar fr\u00e5n tj\u00e4nsten.",
++    L"Tidsgr\u00e4nsen n\u00e5ddes.",
++    L"Tj\u00e4nsten \u00e4r inte tillg\u00e4nglig.",
++    L"Token st\u00e4mmer inte.",
++    L"Tj\u00e4nsten \u00e4r upptagen.",
++    L"Skapa avbild",
++    L"Skapa en avbildsfil i st\u00e4llet f\u00f6r att skriva till en enhet?",
++    L"Avbilden \u00e4r skapad.",
++    L"Det gick inte att skapa avbilden.",
++    L"\u00c4ndra partitionsstorlek",
++    L"\u00c4ndra storlek p\u00e5 Norrsticka-partitionen?",
++    L"Partitionsstorleken \u00e4r \u00e4ndrad.",
++    L"Det gick inte att \u00e4ndra partitionsstorleken.",
++    L"Storleks\u00e4ndring st\u00f6ds inte f\u00f6r den h\u00e4r enheten.",
++    L"Varning: data g\u00e5r f\u00f6rlorade.",
++    L"Skriv YES i rutan f\u00f6r att bekr\u00e4fta en ny installation i st\u00e4llet f\u00f6r en uppdatering.",
++    L"Filsystem f\u00f6r Norrsticka-partitionen",
++    L"Filsystem",
++    L"Klusterstorlek",
++    L"Standard",
++    L"",
++    L"4K-sektorer st\u00f6ds inte."
++};
++
++static const WCHAR *const kEn[] =
++{
++    L"Error",
++    L"Warning",
++    L"Information",
++    L"Incorrect directory.",
++    L"Incorrect directory tree.",
++    L"Device",
++    L"In this program",
++    L"On the stick",
++    L"Status: Ready",
++    L"Install",
++    L"Update",
++    L"Update Norrsticka on the selected device?\r\nISO files on the Norrsticka partition are kept.",
++    L"A new installation erases everything on the selected device.",
++    L"Are you sure? All data on the device will be lost.",
++    L"Norrsticka is installed.",
++    L"Installation failed.",
++    L"Norrsticka is updated.",
++    L"Update failed.",
++    L"Wait until the current work has finished.",
++    L"Options",
++    L"Secure Boot",
++    L"Partition settings",
++    L"OK",
++    L"Cancel",
++    L"Preserve free space at the end of the disk",
++    L"Invalid value for free space.",
++    L"Clear device",
++    L"The device is cleared.",
++    L"Could not clear the device.",
++    L"Partition style",
++    L"MBR does not support disks larger than 2 TB.",
++    L"Show all devices",
++    L"Align partitions to 4 KB",
++    L"Could not reach the service.",
++    L"Unexpected response from the service.",
++    L"The request timed out.",
++    L"The service is unavailable.",
++    L"The token does not match.",
++    L"The service is busy.",
++    L"Create image",
++    L"Create an image file instead of writing to a device?",
++    L"The image is created.",
++    L"Could not create the image.",
++    L"Resize partition",
++    L"Resize the Norrsticka partition?",
++    L"The partition size is changed.",
++    L"Could not change the partition size.",
++    L"Resize is not supported for this device.",
++    L"Warning: data will be lost.",
++    L"Type YES in the box to confirm a fresh installation instead of an update.",
++    L"File system for the Norrsticka partition",
++    L"File system",
++    L"Cluster size",
++    L"Default",
++    L"",
++    L"4K sectors are not supported."
++};
++
++typedef char norr_sv_count_ok[(sizeof(kSv) / sizeof(kSv[0]) == STR_ID_MAX) ? 1 : -1];
++typedef char norr_en_count_ok[(sizeof(kEn) / sizeof(kEn[0]) == STR_ID_MAX) ? 1 : -1];
++
++static void FillOne(NORR_LANGUAGE *row, const WCHAR *name, const WCHAR *const *text)
++{
++    int i;
++
++    memset(row, 0, sizeof(*row));
++    lstrcpynW(row->Name, name, 256);
++    lstrcpynW(row->FontFamily, L"Segoe UI", 128);
++    row->FontSize = 16;
++    for (i = 0; i < STR_ID_MAX; i++)
++    {
++        lstrcpynW(row->MsgString[i], text[i], 1024);
++    }
++}
++
++void NorrLangLoadBuiltin(NORR_LANGUAGE *dst, int *count)
++{
++    if (!dst || !count)
++    {
++        return;
++    }
++
++    FillOne(dst + 0, L"English", kEn);
++    FillOne(dst + 1, L"Svenska", kSv);
++    *count = 2;
++}
++
++const WCHAR *NorrLangMenuTitle(void)
++{
++    return L"Spr\u00e5k / Language";
++}
+diff --git a/Norrdisk/NorrLang.h b/Norrdisk/NorrLang.h
+new file mode 100644
+index 0000000..54e3b47
+--- /dev/null
++++ b/Norrdisk/NorrLang.h
+@@ -0,0 +1,12 @@
++#ifndef NORR_LANG_H
++#define NORR_LANG_H
++
++#include "Language.h"
++
++/* Built-in Swedish (default) and English. Used when languages.json is absent,
++ * which is the case for the standalone exe. Strings are UTF-16 in the binary.
++ */
++void NorrLangLoadBuiltin(NORR_LANGUAGE *dst, int *count);
++const WCHAR *NorrLangMenuTitle(void);
++
++#endif
+diff --git a/Norrdisk/NorrTheme.c b/Norrdisk/NorrTheme.c
+new file mode 100644
+index 0000000..f5beb91
+--- /dev/null
++++ b/Norrdisk/NorrTheme.c
+@@ -0,0 +1,1233 @@
++/*
++ * NorrTheme.c
++ *
++ * Copyright (C) 2026 Emil Nordlund
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, see <http://www.gnu.org/licenses/>.
++ *
++ * Colours follow the GRUB menu theme (recipes/grub, desktop-color #16191d,
++ * text #dfe6e9, muted #9aa7ad, aurora selection around #20a0a8 / #78dcc8).
++ */
++
++#include <Windows.h>
++#include <commctrl.h>
++#include <math.h>
++#include <uxtheme.h>
++#include "resource.h"
++#include "NorrVersion.h"
++#include "NorrTheme.h"
++
++#pragma comment(lib, "uxtheme.lib")
++#pragma comment(lib, "msimg32.lib")
++#pragma comment(lib, "ole32.lib")
++
++/* Palette from the menu theme. */
++#define COL_BG        RGB(22, 25, 29)
++#define COL_CARD      RGB(32, 40, 46)
++#define COL_ELEV      RGB(40, 50, 56)
++#define COL_TEXT      RGB(223, 230, 233)
++#define COL_MUTED     RGB(154, 167, 173)
++#define COL_AURORA    RGB(120, 220, 200)
++#define COL_AURORA_DK RGB(32, 150, 148)
++#define COL_LINE      RGB(118, 164, 172)
++#define COL_FROST     RGB(198, 224, 226)
++#define COL_AMBER     RGB(232, 196, 122)
++#define COL_WHITE     RGB(255, 255, 255)
++
++extern BOOL g_InvalidClusterSize;
++
++static HBRUSH g_brBg;
++static HBRUSH g_brCard;
++static HBRUSH g_brElev;
++static HFONT g_fontUi;
++static HFONT g_fontUiBold;
++static HFONT g_fontTitle;
++static HFONT g_fontVer;
++static HICON g_logo;
++static HBITMAP g_bgBmp;
++static int g_bgW;
++static int g_bgH;
++static int g_bgTried;
++static HMENU g_styledMenu;
++static WNDPROC g_oldCombo;
++static WNDPROC g_oldProgress;
++static HWND g_combo;
++static HWND g_progress;
++
++static int DpiOf(HWND hwnd)
++{
++    typedef UINT (WINAPI *GetDpiForWindowFn)(HWND);
++    HMODULE user;
++    GetDpiForWindowFn fn;
++
++    user = GetModuleHandleW(L"user32.dll");
++    if (user)
++    {
++        fn = (GetDpiForWindowFn)GetProcAddress(user, "GetDpiForWindow");
++        if (fn && hwnd)
++        {
++            UINT dpi = fn(hwnd);
++            if (dpi >= 96)
++            {
++                return (int)dpi;
++            }
++        }
++    }
++    return 96;
++}
++
++static HFONT MakeFont(HWND hwnd, int pt, int weight)
++{
++    int dpi = DpiOf(hwnd);
++    return CreateFontW(-MulDiv(pt, dpi, 72), 0, 0, 0, weight, FALSE, FALSE, FALSE,
++        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
++        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
++}
++
++static void EnsureBrushes(void)
++{
++    if (!g_brBg)
++    {
++        g_brBg = CreateSolidBrush(COL_BG);
++        g_brCard = CreateSolidBrush(COL_CARD);
++        g_brElev = CreateSolidBrush(COL_ELEV);
++    }
++}
++
++static void FillRound(HDC hdc, RECT rc, COLORREF fill, COLORREF edge, int radius)
++{
++    HBRUSH br = CreateSolidBrush(fill);
++    HPEN pen = CreatePen(PS_SOLID, 1, edge);
++    HGDIOBJ oldBr = SelectObject(hdc, br);
++    HGDIOBJ oldPen = SelectObject(hdc, pen);
++    RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, radius, radius);
++    SelectObject(hdc, oldBr);
++    SelectObject(hdc, oldPen);
++    DeleteObject(br);
++    DeleteObject(pen);
++}
++
++static BOOL ChildRect(HWND dlg, int id, RECT *out)
++{
++    HWND child = GetDlgItem(dlg, id);
++    RECT wr;
++    POINT a, b;
++
++    if (!child)
++    {
++        return FALSE;
++    }
++    GetWindowRect(child, &wr);
++    a.x = wr.left;
++    a.y = wr.top;
++    b.x = wr.right;
++    b.y = wr.bottom;
++    ScreenToClient(dlg, &a);
++    ScreenToClient(dlg, &b);
++    out->left = a.x;
++    out->top = a.y;
++    out->right = b.x;
++    out->bottom = b.y;
++    return TRUE;
++}
++
++static void UnionId(HWND dlg, int id, RECT *acc, BOOL *any)
++{
++    RECT r;
++    if (!ChildRect(dlg, id, &r))
++    {
++        return;
++    }
++    if (!*any)
++    {
++        *acc = r;
++        *any = TRUE;
++        return;
++    }
++    if (r.left < acc->left) acc->left = r.left;
++    if (r.top < acc->top) acc->top = r.top;
++    if (r.right > acc->right) acc->right = r.right;
++    if (r.bottom > acc->bottom) acc->bottom = r.bottom;
++}
++
++static void PaintCards(HWND hwnd, HDC hdc)
++{
++    static const int kLocal[] = {
++        IDC_STATIC_LOCAL, IDC_STATIC_LOCAL_VER, IDC_STATIC_LOCAL_FS,
++        IDC_STATIC_LOCAL_STYLE
++    };
++    static const int kDisk[] = {
++        IDC_STATIC_DISK, IDC_STATIC_DISK_VER, IDC_STATIC_DEV_FS,
++        IDC_STATIC_DEV_STYLE
++    };
++    RECT acc;
++    BOOL any;
++    int i;
++
++    any = FALSE;
++    for (i = 0; i < (int)(sizeof(kLocal) / sizeof(kLocal[0])); i++)
++    {
++        UnionId(hwnd, kLocal[i], &acc, &any);
++    }
++    if (any)
++    {
++        InflateRect(&acc, 12, 10);
++        FillRound(hdc, acc, COL_CARD, COL_LINE, 14);
++    }
++
++    any = FALSE;
++    for (i = 0; i < (int)(sizeof(kDisk) / sizeof(kDisk[0])); i++)
++    {
++        UnionId(hwnd, kDisk[i], &acc, &any);
++    }
++    if (any)
++    {
++        InflateRect(&acc, 12, 10);
++        FillRound(hdc, acc, COL_CARD, COL_LINE, 14);
++    }
++}
++
++static HBITMAP BitmapFromJpeg(const void *Data, DWORD Size, int *OutW, int *OutH)
++{
++    typedef int (WINAPI *StartupFn)(ULONG_PTR *, void *, void *);
++    typedef int (WINAPI *FromStreamFn)(IStream *, void **);
++    typedef int (WINAPI *ToHbitmapFn)(void *, HBITMAP *, DWORD);
++    typedef int (WINAPI *DisposeFn)(void *);
++    typedef int (WINAPI *GetWFn)(void *, UINT *);
++    typedef int (WINAPI *GetHFn)(void *, UINT *);
++    struct GdipIn { UINT32 Version; void *Debug; BOOL SuppressBg; BOOL SuppressCodecs; } In;
++    GetWFn GetW;
++    GetHFn GetH;
++    UINT W;
++    UINT H;
++    HMODULE Gdip;
++    StartupFn Startup;
++    FromStreamFn FromStream;
++    ToHbitmapFn ToHbitmap;
++    DisposeFn Dispose;
++    ULONG_PTR Token = 0;
++    HGLOBAL Mem = NULL;
++    void *Locked = NULL;
++    IStream *Stream = NULL;
++    void *Image = NULL;
++    HBITMAP Result = NULL;
++    int Status;
++
++    Gdip = LoadLibraryW(L"gdiplus.dll");
++    if (!Gdip)
++    {
++        return NULL;
++    }
++    Startup = (StartupFn)GetProcAddress(Gdip, "GdiplusStartup");
++    FromStream = (FromStreamFn)GetProcAddress(Gdip, "GdipCreateBitmapFromStream");
++    ToHbitmap = (ToHbitmapFn)GetProcAddress(Gdip, "GdipCreateHBITMAPFromBitmap");
++    Dispose = (DisposeFn)GetProcAddress(Gdip, "GdipDisposeImage");
++    if (!Startup || !FromStream || !ToHbitmap || !Dispose)
++    {
++        return NULL;
++    }
++    ZeroMemory(&In, sizeof(In));
++    In.Version = 1;
++    if (Startup(&Token, &In, NULL) != 0)
++    {
++        return NULL;
++    }
++    Mem = GlobalAlloc(GMEM_MOVEABLE, Size);
++    if (!Mem)
++    {
++        return NULL;
++    }
++    Locked = GlobalLock(Mem);
++    memcpy(Locked, Data, Size);
++    GlobalUnlock(Mem);
++    if (CreateStreamOnHGlobal(Mem, TRUE, &Stream) != S_OK)
++    {
++        GlobalFree(Mem);
++        return NULL;
++    }
++    Status = FromStream(Stream, &Image);
++    Stream->lpVtbl->Release(Stream);
++    if (Status == 0 && Image)
++    {
++        GetW = (GetWFn)GetProcAddress(Gdip, "GdipGetImageWidth");
++        GetH = (GetHFn)GetProcAddress(Gdip, "GdipGetImageHeight");
++        W = 0;
++        H = 0;
++        if (GetW) GetW(Image, &W);
++        if (GetH) GetH(Image, &H);
++        if (ToHbitmap(Image, &Result, 0) != 0)
++        {
++            Result = NULL;
++        }
++        Dispose(Image);
++        if (OutW) *OutW = (int)W;
++        if (OutH) *OutH = (int)H;
++    }
++    (void)Token;
++    return Result;
++}
++
++static void EnsureBackground(void)
++{
++    HRSRC Info;
++    HGLOBAL Res;
++    DWORD Size;
++    void *Ptr;
++
++    if (g_bgTried)
++    {
++        return;
++    }
++    g_bgTried = TRUE;
++    Info = FindResourceW(NULL, MAKEINTRESOURCEW(IDR_NORR_BG), RT_RCDATA);
++    if (!Info)
++    {
++        return;
++    }
++    Size = SizeofResource(NULL, Info);
++    Res = LoadResource(NULL, Info);
++    Ptr = Res ? LockResource(Res) : NULL;
++    if (!Ptr || Size < 16)
++    {
++        return;
++    }
++    g_bgBmp = BitmapFromJpeg(Ptr, Size, &g_bgW, &g_bgH);
++}
++
++static void PaintPhoto(HDC hdc, RECT rc)
++{
++    HDC Mem;
++    HGDIOBJ Old;
++    int Cw, Ch, Dw, Dh, X, Y;
++    double Sx, Sy, Scale;
++
++    EnsureBackground();
++    if (!g_bgBmp || g_bgW < 2 || g_bgH < 2)
++    {
++        return;
++    }
++    Cw = rc.right - rc.left;
++    Ch = rc.bottom - rc.top;
++    Sx = (double)Cw / (double)g_bgW;
++    Sy = (double)Ch / (double)g_bgH;
++    Scale = (Sx > Sy) ? Sx : Sy;
++    Dw = (int)(g_bgW * Scale + 0.5);
++    Dh = (int)(g_bgH * Scale + 0.5);
++    X = rc.left + (Cw - Dw) / 2;
++    Y = rc.top + (Ch - Dh) / 2;
++    Mem = CreateCompatibleDC(hdc);
++    Old = SelectObject(Mem, g_bgBmp);
++    SetStretchBltMode(hdc, HALFTONE);
++    SetBrushOrgEx(hdc, 0, 0, NULL);
++    StretchBlt(hdc, X, Y, Dw, Dh, Mem, 0, 0, g_bgW, g_bgH, SRCCOPY);
++    SelectObject(Mem, Old);
++    DeleteDC(Mem);
++}
++
++static void PaintChip(HWND hwnd, HDC hdc, int Id)
++{
++    RECT Rc;
++    WCHAR Text[32];
++    HWND Child = GetDlgItem(hwnd, Id);
++    if (!Child || GetWindowTextW(Child, Text, 32) <= 0 || Text[0] == 0)
++    {
++        return;
++    }
++    if (!ChildRect(hwnd, Id, &Rc))
++    {
++        return;
++    }
++    if (Rc.right - Rc.left < 8)
++    {
++        return;
++    }
++    InflateRect(&Rc, 3, 2);
++    FillRound(hdc, Rc, RGB(18, 36, 42), COL_LINE, 10);
++}
++
++static void PaintBackground(HWND hwnd, HDC hdc)
++{
++    RECT rc;
++    RECT bar;
++    HBRUSH br;
++
++    EnsureBrushes();
++    GetClientRect(hwnd, &rc);
++    FillRect(hdc, &rc, g_brBg);
++    if (GetDlgItem(hwnd, IDC_STATIC_BRAND))
++    {
++        PaintPhoto(hdc, rc);
++    }
++
++    if (!g_bgBmp && GetDlgItem(hwnd, IDC_STATIC_BRAND) && rc.right > 8 && rc.bottom > 8)
++    {
++        TRIVERTEX vert[2];
++        GRADIENT_RECT span;
++        int band = 168;
++        HDC mem;
++        HBITMAP bmp;
++        HGDIOBJ oldBmp;
++        BLENDFUNCTION blend;
++
++        if (band > rc.bottom)
++        {
++            band = rc.bottom;
++        }
++        vert[0].x = 0;
++        vert[0].y = 0;
++        vert[0].Red = (COLOR16)(28 << 8);
++        vert[0].Green = (COLOR16)(72 << 8);
++        vert[0].Blue = (COLOR16)(78 << 8);
++        vert[0].Alpha = 0;
++        vert[1].x = rc.right;
++        vert[1].y = band;
++        vert[1].Red = (COLOR16)(22 << 8);
++        vert[1].Green = (COLOR16)(25 << 8);
++        vert[1].Blue = (COLOR16)(29 << 8);
++        vert[1].Alpha = 0;
++        span.UpperLeft = 0;
++        span.LowerRight = 1;
++        GradientFill(hdc, vert, 2, &span, 1, GRADIENT_FILL_RECT_V);
++
++        mem = CreateCompatibleDC(hdc);
++        bmp = CreateCompatibleBitmap(hdc, rc.right, band);
++        if (mem && bmp)
++        {
++            oldBmp = SelectObject(mem, bmp);
++            vert[0].Red = (COLOR16)(18 << 8);
++            vert[0].Green = (COLOR16)(96 << 8);
++            vert[0].Blue = (COLOR16)(104 << 8);
++            vert[1].x = rc.right;
++            vert[1].y = band;
++            vert[1].Red = (COLOR16)(42 << 8);
++            vert[1].Green = (COLOR16)(120 << 8);
++            vert[1].Blue = (COLOR16)(86 << 8);
++            GradientFill(mem, vert, 2, &span, 1, GRADIENT_FILL_RECT_H);
++            blend.BlendOp = AC_SRC_OVER;
++            blend.BlendFlags = 0;
++            blend.SourceConstantAlpha = 64;
++            blend.AlphaFormat = 0;
++            AlphaBlend(hdc, 0, 0, rc.right, band, mem, 0, 0, rc.right, band, blend);
++            SelectObject(mem, oldBmp);
++        }
++        if (bmp) DeleteObject(bmp);
++        if (mem) DeleteDC(mem);
++    }
++
++    bar = rc;
++    bar.bottom = 3;
++    br = CreateSolidBrush(COL_FROST);
++    FillRect(hdc, &bar, br);
++    DeleteObject(br);
++    bar.top = 3;
++    bar.bottom = 5;
++    br = CreateSolidBrush(COL_AURORA_DK);
++    FillRect(hdc, &bar, br);
++    DeleteObject(br);
++
++    if (GetDlgItem(hwnd, IDC_STATIC_BRAND))
++    {
++        if (g_logo)
++        {
++            DrawIconEx(hdc, 16, 12, g_logo, 32, 32, 0, NULL, DI_NORMAL);
++        }
++        PaintCards(hwnd, hdc);
++        PaintChip(hwnd, hdc, IDC_STATIC_LOCAL_FS);
++        PaintChip(hwnd, hdc, IDC_STATIC_LOCAL_STYLE);
++        PaintChip(hwnd, hdc, IDC_STATIC_DEV_FS);
++        PaintChip(hwnd, hdc, IDC_STATIC_DEV_STYLE);
++    }
++}
++
++static BOOL IsOnCard(int id)
++{
++    switch (id)
++    {
++    case IDC_STATIC_LOCAL:
++    case IDC_STATIC_LOCAL_VER:
++    case IDC_STATIC_LOCAL_FS:
++    case IDC_STATIC_LOCAL_STYLE:
++    case IDC_STATIC_DISK:
++    case IDC_STATIC_DISK_VER:
++    case IDC_STATIC_DEV_FS:
++    case IDC_STATIC_DEV_STYLE:
++        return TRUE;
++    default:
++        return FALSE;
++    }
++}
++
++static COLORREF TextColorFor(int id)
++{
++    if (id == IDC_STATIC_LOCAL_VER)
++    {
++        return COL_AURORA;
++    }
++    if (id == IDC_STATIC_DISK_VER)
++    {
++        return g_InvalidClusterSize ? COL_AMBER : COL_AURORA;
++    }
++    if (id == IDC_STATIC_BRAND)
++    {
++        return COL_WHITE;
++    }
++    if (id == IDC_STATIC_EDITION || id == IDC_STATIC_DEV ||
++        id == IDC_STATIC_LOCAL || id == IDC_STATIC_DISK ||
++        id == IDC_STATIC_LOCAL_FS || id == IDC_STATIC_LOCAL_STYLE ||
++        id == IDC_STATIC_DEV_FS || id == IDC_STATIC_DEV_STYLE)
++    {
++        return COL_MUTED;
++    }
++    if (id == IDC_YES_STATIC4)
++    {
++        return COL_AMBER;
++    }
++    if (id == IDC_YES_STATIC2)
++    {
++        return COL_AURORA;
++    }
++    return COL_TEXT;
++}
++
++static void DrawCog(HDC hdc, const RECT *rc, COLORREF ink, COLORREF hole)
++{
++    typedef int (WINAPI *FromHdcFn)(HDC, void **);
++    typedef int (WINAPI *DelGfxFn)(void *);
++    typedef int (WINAPI *SetIntFn)(void *, int);
++    typedef int (WINAPI *MakePathFn)(int, void **);
++    typedef int (WINAPI *AddPolyFn)(void *, const void *, int);
++    typedef int (WINAPI *AddEllFn)(void *, float, float, float, float);
++    typedef int (WINAPI *CloseFn)(void *);
++    typedef int (WINAPI *MakeFillFn)(unsigned int, void **);
++    typedef int (WINAPI *FillFn)(void *, void *, void *);
++    typedef int (WINAPI *DelFn)(void *);
++    struct Pt { float X; float Y; };
++    static HMODULE Gdip;
++    static FromHdcFn FromHdc;
++    static DelGfxFn DelGfx;
++    static SetIntFn SetSmooth;
++    static SetIntFn SetOffset;
++    static MakePathFn MakePath;
++    static AddPolyFn AddPoly;
++    static AddEllFn AddEll;
++    static CloseFn CloseFig;
++    static MakeFillFn MakeFill;
++    static FillFn Fill;
++    static DelFn DelPath;
++    static DelFn DelBrush;
++    static int Ready;
++    struct Pt pts[32];
++    float cx, cy, rad, outer, root, holeR;
++    int i, n;
++    void *gfx = NULL;
++    void *path = NULL;
++    void *brush = NULL;
++    unsigned int argb;
++    int span;
++
++    cx = ((float)rc->left + (float)rc->right) * 0.5f;
++    cy = ((float)rc->top + (float)rc->bottom) * 0.5f;
++    span = rc->right - rc->left;
++    if (rc->bottom - rc->top < span)
++    {
++        span = rc->bottom - rc->top;
++    }
++    rad = (float)span * 0.5f - 2.5f;
++    if (rad < 6.0f)
++    {
++        rad = 6.0f;
++    }
++    outer = rad;
++    root = rad * 0.62f;
++    holeR = rad * 0.30f;
++    n = 0;
++    for (i = 0; i < 8; i++)
++    {
++        float pitch = 6.2831853f / 8.0f;
++        float mid = -1.5707963f + (float)i * pitch;
++        float halfTooth = pitch * 0.22f;
++        float ang[4];
++        float rr[4];
++        int k;
++        ang[0] = mid - pitch * 0.5f;
++        rr[0] = root;
++        ang[1] = mid - halfTooth;
++        rr[1] = outer;
++        ang[2] = mid + halfTooth;
++        rr[2] = outer;
++        ang[3] = mid + pitch * 0.5f;
++        rr[3] = root;
++        for (k = 0; k < 4; k++)
++        {
++            pts[n].X = cx + cosf(ang[k]) * rr[k];
++            pts[n].Y = cy + sinf(ang[k]) * rr[k];
++            n++;
++        }
++    }
++
++    if (!Ready)
++    {
++        Ready = 1;
++        Gdip = LoadLibraryW(L"gdiplus.dll");
++        if (Gdip)
++        {
++            FromHdc = (FromHdcFn)GetProcAddress(Gdip, "GdipCreateFromHDC");
++            DelGfx = (DelGfxFn)GetProcAddress(Gdip, "GdipDeleteGraphics");
++            SetSmooth = (SetIntFn)GetProcAddress(Gdip, "GdipSetSmoothingMode");
++            SetOffset = (SetIntFn)GetProcAddress(Gdip, "GdipSetPixelOffsetMode");
++            MakePath = (MakePathFn)GetProcAddress(Gdip, "GdipCreatePath");
++            AddPoly = (AddPolyFn)GetProcAddress(Gdip, "GdipAddPathPolygon");
++            AddEll = (AddEllFn)GetProcAddress(Gdip, "GdipAddPathEllipse");
++            CloseFig = (CloseFn)GetProcAddress(Gdip, "GdipClosePathFigure");
++            MakeFill = (MakeFillFn)GetProcAddress(Gdip, "GdipCreateSolidFill");
++            Fill = (FillFn)GetProcAddress(Gdip, "GdipFillPath");
++            DelPath = (DelFn)GetProcAddress(Gdip, "GdipDeletePath");
++            DelBrush = (DelFn)GetProcAddress(Gdip, "GdipDeleteBrush");
++        }
++    }
++
++    argb = 0xFF000000u
++        | ((unsigned int)GetRValue(ink) << 16)
++        | ((unsigned int)GetGValue(ink) << 8)
++        | (unsigned int)GetBValue(ink);
++
++    if (FromHdc && DelGfx && MakePath && AddPoly && AddEll && CloseFig && MakeFill && Fill && DelPath && DelBrush
++        && FromHdc(hdc, &gfx) == 0 && gfx)
++    {
++        if (SetSmooth)
++        {
++            SetSmooth(gfx, 4);
++        }
++        if (SetOffset)
++        {
++            SetOffset(gfx, 2);
++        }
++        if (MakePath(0, &path) == 0 && path)
++        {
++            AddPoly(path, pts, n);
++            CloseFig(path);
++            AddEll(path, cx - holeR, cy - holeR, holeR * 2.0f, holeR * 2.0f);
++            CloseFig(path);
++            if (MakeFill(argb, &brush) == 0 && brush)
++            {
++                Fill(gfx, brush, path);
++                DelBrush(brush);
++            }
++            DelPath(path);
++        }
++        DelGfx(gfx);
++        return;
++    }
++
++    {
++        POINT ip[32];
++        HBRUSH br = CreateSolidBrush(ink);
++        HBRUSH holeBr = CreateSolidBrush(hole);
++        HPEN pen = CreatePen(PS_SOLID, 1, ink);
++        HGDIOBJ oldBr;
++        HGDIOBJ oldPen;
++        int p;
++        for (p = 0; p < n; p++)
++        {
++            ip[p].x = (LONG)(pts[p].X + 0.5f);
++            ip[p].y = (LONG)(pts[p].Y + 0.5f);
++        }
++        oldBr = SelectObject(hdc, br);
++        oldPen = SelectObject(hdc, pen);
++        Polygon(hdc, ip, n);
++        SelectObject(hdc, holeBr);
++        Ellipse(hdc,
++            (int)(cx - holeR), (int)(cy - holeR),
++            (int)(cx + holeR), (int)(cy + holeR));
++        SelectObject(hdc, oldPen);
++        SelectObject(hdc, oldBr);
++        DeleteObject(br);
++        DeleteObject(holeBr);
++        DeleteObject(pen);
++    }
++}
++
++static void DrawButton(const DRAWITEMSTRUCT *di)
++{
++    RECT rc = di->rcItem;
++    WCHAR text[256];
++    int id = (int)di->CtlID;
++    BOOL disabled = (di->itemState & ODS_DISABLED) != 0;
++    BOOL pressed = (di->itemState & ODS_SELECTED) != 0;
++    BOOL primary = (id == IDC_BUTTON4 || id == ID_PART_OK || id == ID_YES_OK);
++    COLORREF fill;
++    COLORREF edge;
++    COLORREF textCol;
++    HFONT oldFont;
++    int len;
++
++    FillRect(di->hDC, &rc, g_brBg ? g_brBg : (HBRUSH)GetStockObject(BLACK_BRUSH));
++
++    if (id == IDC_BTN_GEAR || id == IDC_COMMAND1)
++    {
++        fill = pressed ? COL_AURORA_DK : RGB(12, 22, 28);
++        edge = COL_FROST;
++        textCol = COL_FROST;
++    }
++    else if (primary)
++    {
++        fill = disabled ? COL_ELEV : (pressed ? RGB(24, 120, 118) : COL_AURORA_DK);
++        edge = disabled ? COL_LINE : COL_AURORA_DK;
++        textCol = disabled ? COL_TEXT : COL_WHITE;
++    }
++    else
++    {
++        fill = pressed ? COL_CARD : COL_ELEV;
++        edge = disabled ? COL_LINE : COL_AURORA_DK;
++        textCol = disabled ? COL_TEXT : COL_AURORA;
++    }
++
++    if (pressed)
++    {
++        InflateRect(&rc, -1, -1);
++    }
++    FillRound(di->hDC, rc, fill, edge, 10);
++
++    if (id == IDC_BTN_GEAR)
++    {
++        DrawCog(di->hDC, &rc, textCol, fill);
++        len = 0;
++        text[0] = 0;
++    }
++    len = GetWindowTextW(di->hwndItem, text, 256);
++    SetBkMode(di->hDC, TRANSPARENT);
++    SetTextColor(di->hDC, textCol);
++    oldFont = (HFONT)SelectObject(di->hDC, primary ? g_fontUiBold : g_fontUi);
++    if (id == IDC_COMMAND1)
++    {
++        lstrcpynW(text, L"\u21bb", 256);
++        len = 1;
++    }
++    if (id != IDC_BTN_GEAR && len > 0)
++    {
++        DrawTextW(di->hDC, text, len, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
++    }
++    if (oldFont)
++    {
++        SelectObject(di->hDC, oldFont);
++    }
++    if (di->itemState & ODS_FOCUS)
++    {
++        RECT focus = di->rcItem;
++        InflateRect(&focus, -4, -4);
++        DrawFocusRect(di->hDC, &focus);
++    }
++}
++
++static void DrawSecureMark(const DRAWITEMSTRUCT *di)
++{
++    RECT rc = di->rcItem;
++    HBRUSH br;
++    HPEN pen;
++    HGDIOBJ oldBr, oldPen;
++    int cx, cy, rad;
++
++    FillRect(di->hDC, &rc, g_brCard ? g_brCard : (HBRUSH)GetStockObject(BLACK_BRUSH));
++    cx = (rc.left + rc.right) / 2;
++    cy = (rc.top + rc.bottom) / 2;
++    rad = 5;
++    br = CreateSolidBrush(COL_AURORA);
++    pen = CreatePen(PS_SOLID, 1, COL_AURORA);
++    oldBr = SelectObject(di->hDC, br);
++    oldPen = SelectObject(di->hDC, pen);
++    Ellipse(di->hDC, cx - rad, cy - rad, cx + rad, cy + rad);
++    SelectObject(di->hDC, oldBr);
++    SelectObject(di->hDC, oldPen);
++    DeleteObject(br);
++    DeleteObject(pen);
++}
++
++static LRESULT CALLBACK ComboProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
++{
++    if (msg == WM_ERASEBKGND)
++    {
++        return 1;
++    }
++    if (msg == WM_PAINT)
++    {
++        PAINTSTRUCT ps;
++        HDC hdc = BeginPaint(hwnd, &ps);
++        RECT rc;
++        WCHAR text[256];
++        int sel;
++        HFONT oldFont;
++        RECT chev;
++
++        GetClientRect(hwnd, &rc);
++        FillRound(hdc, rc, COL_ELEV, COL_LINE, 8);
++        sel = (int)SendMessageW(hwnd, CB_GETCURSEL, 0, 0);
++        text[0] = 0;
++        if (sel >= 0)
++        {
++            SendMessageW(hwnd, CB_GETLBTEXT, (WPARAM)sel, (LPARAM)text);
++        }
++        else
++        {
++            lstrcpynW(text, L"\u2014", 256);
++        }
++        SetBkMode(hdc, TRANSPARENT);
++        SetTextColor(hdc, text[0] ? COL_TEXT : COL_MUTED);
++        oldFont = (HFONT)SelectObject(hdc, g_fontUi);
++        rc.left += 10;
++        rc.right -= 28;
++        DrawTextW(hdc, text, -1, &rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
++        if (oldFont)
++        {
++            SelectObject(hdc, oldFont);
++        }
++        GetClientRect(hwnd, &chev);
++        chev.left = chev.right - 22;
++        SetTextColor(hdc, COL_AURORA);
++        oldFont = (HFONT)SelectObject(hdc, g_fontUi);
++        DrawTextW(hdc, L"\u25be", -1, &chev, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
++        if (oldFont)
++        {
++            SelectObject(hdc, oldFont);
++        }
++        EndPaint(hwnd, &ps);
++        return 0;
++    }
++    return CallWindowProcW(g_oldCombo, hwnd, msg, wp, lp);
++}
++
++static LRESULT CALLBACK ProgressProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
++{
++    if (msg == WM_ERASEBKGND)
++    {
++        return 1;
++    }
++    if (msg == WM_PAINT)
++    {
++        PAINTSTRUCT ps;
++        HDC hdc = BeginPaint(hwnd, &ps);
++        RECT rc;
++        RECT fill;
++        int pos;
++        int hi;
++        HBRUSH br;
++
++        GetClientRect(hwnd, &rc);
++        FillRound(hdc, rc, COL_BG, COL_LINE, 8);
++        pos = (int)SendMessageW(hwnd, PBM_GETPOS, 0, 0);
++        hi = (int)SendMessageW(hwnd, PBM_GETRANGE, FALSE, 0);
++        if (hi < 1)
++        {
++            hi = 1;
++        }
++        if (pos < 0)
++        {
++            pos = 0;
++        }
++        if (pos > hi)
++        {
++            pos = hi;
++        }
++        fill = rc;
++        InflateRect(&fill, -2, -2);
++        fill.right = fill.left + (int)((fill.right - fill.left) * (double)pos / (double)hi);
++        if (fill.right > fill.left + 2)
++        {
++            br = CreateSolidBrush(COL_AURORA);
++            FillRect(hdc, &fill, br);
++            DeleteObject(br);
++        }
++        EndPaint(hwnd, &ps);
++        return 0;
++    }
++    return CallWindowProcW(g_oldProgress, hwnd, msg, wp, lp);
++}
++
++static BOOL CALLBACK ThemeChild(HWND child, LPARAM lp)
++{
++    SendMessageW(child, WM_SETFONT, (WPARAM)g_fontUi, TRUE);
++    SetWindowTheme(child, L"", L"");
++    (void)lp;
++    return TRUE;
++}
++
++static void OwnMenuItems(HMENU menu)
++{
++    int count;
++    int i;
++
++    if (!menu)
++    {
++        return;
++    }
++    count = GetMenuItemCount(menu);
++    for (i = 0; i < count; i++)
++    {
++        MENUITEMINFOW info;
++        WCHAR text[512];
++        WCHAR *kept;
++
++        ZeroMemory(&info, sizeof(info));
++        info.cbSize = sizeof(info);
++        info.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_SUBMENU | MIIM_STRING | MIIM_DATA;
++        info.dwTypeData = text;
++        info.cch = 511;
++        text[0] = 0;
++        if (!GetMenuItemInfoW(menu, (UINT)i, TRUE, &info))
++        {
++            continue;
++        }
++        if (info.hSubMenu)
++        {
++            OwnMenuItems(info.hSubMenu);
++        }
++        if (info.fType & MFT_SEPARATOR)
++        {
++            continue;
++        }
++        if (info.fType & MFT_OWNERDRAW)
++        {
++            kept = (WCHAR *)info.dwItemData;
++        }
++        else
++        {
++            kept = _wcsdup(text);
++        }
++        info.fMask = MIIM_FTYPE | MIIM_DATA;
++        info.fType = MFT_OWNERDRAW;
++        info.dwItemData = (ULONG_PTR)kept;
++        SetMenuItemInfoW(menu, (UINT)i, TRUE, &info);
++    }
++}
++
++void NorrThemeUseMenu(HMENU menu)
++{
++    g_styledMenu = menu;
++}
++
++void NorrThemeStyleMenu(HWND hwnd)
++{
++    HMENU menu;
++    MENUINFO mi;
++
++    EnsureBrushes();
++    menu = g_styledMenu ? g_styledMenu : GetMenu(hwnd);
++    if (!menu)
++    {
++        return;
++    }
++    ZeroMemory(&mi, sizeof(mi));
++    mi.cbSize = sizeof(mi);
++    mi.fMask = MIM_BACKGROUND | MIM_APPLYTOSUBMENUS;
++    mi.hbrBack = g_brBg;
++    SetMenuInfo(menu, &mi);
++    OwnMenuItems(menu);
++    if (GetMenu(hwnd))
++    {
++        DrawMenuBar(hwnd);
++    }
++}
++
++static BOOL MeasureMenuItem(MEASUREITEMSTRUCT *mis)
++{
++    WCHAR *text;
++    HDC hdc;
++    HFONT oldFont;
++    SIZE sz;
++
++    if (!mis || mis->CtlType != ODT_MENU)
++    {
++        return FALSE;
++    }
++    text = (WCHAR *)mis->itemData;
++    if (!text)
++    {
++        text = L"";
++    }
++    hdc = GetDC(NULL);
++    oldFont = (HFONT)SelectObject(hdc, g_fontUi ? g_fontUi : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
++    GetTextExtentPoint32W(hdc, text, (int)wcslen(text), &sz);
++    if (oldFont)
++    {
++        SelectObject(hdc, oldFont);
++    }
++    ReleaseDC(NULL, hdc);
++    mis->itemWidth = (UINT)(sz.cx + 36);
++    mis->itemHeight = (UINT)(sz.cy + 12);
++    if (mis->itemHeight < 24)
++    {
++        mis->itemHeight = 24;
++    }
++    return TRUE;
++}
++
++static void DrawMenuItem(const DRAWITEMSTRUCT *di)
++{
++    RECT rc = di->rcItem;
++    WCHAR *text = (WCHAR *)di->itemData;
++    BOOL selected = (di->itemState & ODS_SELECTED) != 0;
++    BOOL disabled = (di->itemState & ODS_DISABLED) != 0;
++    BOOL checked = (di->itemState & ODS_CHECKED) != 0;
++    HBRUSH fill;
++    HFONT oldFont;
++    COLORREF ink;
++
++    fill = CreateSolidBrush(selected ? RGB(36, 64, 70) : COL_BG);
++    FillRect(di->hDC, &rc, fill);
++    DeleteObject(fill);
++    if (checked)
++    {
++        RECT mark = rc;
++        mark.right = mark.left + 4;
++        fill = CreateSolidBrush(COL_AURORA);
++        FillRect(di->hDC, &mark, fill);
++        DeleteObject(fill);
++    }
++    if (!text)
++    {
++        return;
++    }
++    ink = disabled ? COL_MUTED : (selected ? COL_FROST : COL_TEXT);
++    SetBkMode(di->hDC, TRANSPARENT);
++    SetTextColor(di->hDC, ink);
++    oldFont = (HFONT)SelectObject(di->hDC, g_fontUi ? g_fontUi : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
++    rc.left += 16;
++    rc.right -= 8;
++    DrawTextW(di->hDC, text, -1, &rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
++    if (oldFont)
++    {
++        SelectObject(di->hDC, oldFont);
++    }
++}
++
++void NorrThemeInitProcess(void)
++{
++    typedef BOOL (WINAPI *SetDpiCtxFn)(HANDLE);
++    typedef HRESULT (WINAPI *SetPreferredAppModeFn)(int);
++    typedef void (WINAPI *FlushMenuThemesFn)(void);
++    HMODULE user;
++    HMODULE theme;
++    SetDpiCtxFn setDpi;
++    SetPreferredAppModeFn setMode;
++    FlushMenuThemesFn flush;
++
++    user = GetModuleHandleW(L"user32.dll");
++    if (user)
++    {
++        setDpi = (SetDpiCtxFn)GetProcAddress(user, "SetProcessDpiAwarenessContext");
++        if (setDpi)
++        {
++            /* DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 */
++            setDpi((HANDLE)(LONG_PTR)-4);
++        }
++    }
++
++    theme = LoadLibraryW(L"uxtheme.dll");
++    if (theme)
++    {
++        /* Undocumented, present since Windows 10 1903: ForceDark = 2. */
++        setMode = (SetPreferredAppModeFn)GetProcAddress(theme, MAKEINTRESOURCEA(135));
++        flush = (FlushMenuThemesFn)GetProcAddress(theme, MAKEINTRESOURCEA(136));
++        if (setMode)
++        {
++            setMode(2);
++        }
++        if (flush)
++        {
++            flush();
++        }
++    }
++}
++
++void NorrThemePrepare(HWND hwnd)
++{
++    typedef HRESULT (WINAPI *DwmSetAttrFn)(HWND, DWORD, LPCVOID, DWORD);
++    HMODULE dwm;
++    DwmSetAttrFn setAttr;
++    BOOL dark = TRUE;
++
++    EnsureBrushes();
++    if (!g_fontUi)
++    {
++        g_fontUi = MakeFont(hwnd, 10, FW_NORMAL);
++        g_fontUiBold = MakeFont(hwnd, 10, FW_SEMIBOLD);
++        g_fontTitle = MakeFont(hwnd, 16, FW_SEMIBOLD);
++        g_fontVer = MakeFont(hwnd, 18, FW_SEMIBOLD);
++    }
++
++    dwm = LoadLibraryW(L"dwmapi.dll");
++    if (dwm)
++    {
++        setAttr = (DwmSetAttrFn)GetProcAddress(dwm, "DwmSetWindowAttribute");
++        if (setAttr)
++        {
++            /* 19: builds before 20H1. 20: current name. Both are ignored when unknown. */
++            setAttr(hwnd, 19, &dark, sizeof(dark));
++            setAttr(hwnd, 20, &dark, sizeof(dark));
++        }
++    }
++
++    SetWindowPos(hwnd, NULL, 0, 0, 0, 0,
++        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
++
++    EnumChildWindows(hwnd, ThemeChild, 0);
++}
++
++void NorrThemeAttachMain(HWND hwnd)
++{
++    HWND brand;
++    HWND edition;
++    HWND verLocal;
++    HWND verDisk;
++    WCHAR editionText[64];
++
++    NorrThemePrepare(hwnd);
++    if (!g_logo)
++    {
++        g_logo = (HICON)LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(IDI_ICON1),
++            IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR);
++    }
++
++    EnumChildWindows(hwnd, ThemeChild, 0);
++
++    brand = GetDlgItem(hwnd, IDC_STATIC_BRAND);
++    edition = GetDlgItem(hwnd, IDC_STATIC_EDITION);
++    verLocal = GetDlgItem(hwnd, IDC_STATIC_LOCAL_VER);
++    verDisk = GetDlgItem(hwnd, IDC_STATIC_DISK_VER);
++    if (brand) SendMessageW(brand, WM_SETFONT, (WPARAM)g_fontTitle, TRUE);
++    if (edition) SendMessageW(edition, WM_SETFONT, (WPARAM)g_fontUi, TRUE);
++    if (verLocal) SendMessageW(verLocal, WM_SETFONT, (WPARAM)g_fontVer, TRUE);
++    if (verDisk) SendMessageW(verDisk, WM_SETFONT, (WPARAM)g_fontVer, TRUE);
++
++    wsprintfW(editionText, L"Norrsticka %s", NORR_VERSION_WSTR);
++    if (edition)
++    {
++        SetWindowTextW(edition, editionText);
++    }
++
++    g_combo = GetDlgItem(hwnd, IDC_COMBO1);
++    if (g_combo && !g_oldCombo)
++    {
++        SetWindowTheme(g_combo, L"", L"");
++        g_oldCombo = (WNDPROC)SetWindowLongPtrW(g_combo, GWLP_WNDPROC, (LONG_PTR)ComboProc);
++    }
++    g_progress = GetDlgItem(hwnd, IDC_PROGRESS1);
++    if (g_progress && !g_oldProgress)
++    {
++        SetWindowTheme(g_progress, L"", L"");
++        g_oldProgress = (WNDPROC)SetWindowLongPtrW(g_progress, GWLP_WNDPROC, (LONG_PTR)ProgressProc);
++    }
++
++    InvalidateRect(hwnd, NULL, TRUE);
++    NorrThemeStyleMenu(hwnd);
++    /* A frame change alone left the caption light until the next show. */
++    ShowWindow(hwnd, SW_HIDE);
++    ShowWindow(hwnd, SW_SHOW);
++}
++
++BOOL NorrThemeHandle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, INT_PTR *result)
++{
++    HDC hdc;
++    HWND child;
++    int id;
++
++    EnsureBrushes();
++
++    switch (msg)
++    {
++    case WM_ERASEBKGND:
++        PaintBackground(hwnd, (HDC)wp);
++        *result = 1;
++        return TRUE;
++
++    case WM_CTLCOLORDLG:
++        *result = (INT_PTR)g_brBg;
++        return TRUE;
++
++    case WM_CTLCOLORSTATIC:
++    case WM_CTLCOLOREDIT:
++    case WM_CTLCOLORLISTBOX:
++    case WM_CTLCOLORBTN:
++        hdc = (HDC)wp;
++        child = (HWND)lp;
++        id = GetDlgCtrlID(child);
++        if (msg == WM_CTLCOLORSTATIC &&
++            (id == IDC_STATIC_BRAND || id == IDC_STATIC_EDITION ||
++             id == IDC_STATIC_DEV || id == IDC_STATIC_STATUS ||
++             id == IDC_STATIC_LOCAL_FS || id == IDC_STATIC_LOCAL_STYLE ||
++             id == IDC_STATIC_DEV_FS || id == IDC_STATIC_DEV_STYLE))
++        {
++            SetBkMode(hdc, TRANSPARENT);
++            SetTextColor(hdc, TextColorFor(id));
++            *result = (INT_PTR)GetStockObject(HOLLOW_BRUSH);
++            return TRUE;
++        }
++        SetBkMode(hdc, OPAQUE);
++        if (msg == WM_CTLCOLORLISTBOX || msg == WM_CTLCOLOREDIT)
++        {
++            SetBkColor(hdc, COL_ELEV);
++            SetTextColor(hdc, COL_TEXT);
++            *result = (INT_PTR)g_brElev;
++            return TRUE;
++        }
++        if (IsOnCard(id))
++        {
++            SetBkColor(hdc, COL_CARD);
++            SetTextColor(hdc, TextColorFor(id));
++            *result = (INT_PTR)g_brCard;
++            return TRUE;
++        }
++        SetBkColor(hdc, COL_BG);
++        SetTextColor(hdc, TextColorFor(id));
++        *result = (INT_PTR)g_brBg;
++        return TRUE;
++
++    case WM_MEASUREITEM:
++        if (MeasureMenuItem((MEASUREITEMSTRUCT *)lp))
++        {
++            *result = TRUE;
++            return TRUE;
++        }
++        return FALSE;
++
++    case WM_DRAWITEM:
++        if (!lp)
++        {
++            return FALSE;
++        }
++        if (((const DRAWITEMSTRUCT *)lp)->CtlType == ODT_MENU)
++        {
++            DrawMenuItem((const DRAWITEMSTRUCT *)lp);
++            *result = TRUE;
++            return TRUE;
++        }
++        if (((const DRAWITEMSTRUCT *)lp)->CtlType == ODT_BUTTON)
++        {
++            DrawButton((const DRAWITEMSTRUCT *)lp);
++            *result = TRUE;
++            return TRUE;
++        }
++        if (((const DRAWITEMSTRUCT *)lp)->CtlID == IDC_ICON_LOCAL_SECURE ||
++            ((const DRAWITEMSTRUCT *)lp)->CtlID == IDC_ICON_DISK_SECURE)
++        {
++            DrawSecureMark((const DRAWITEMSTRUCT *)lp);
++            *result = TRUE;
++            return TRUE;
++        }
++        return FALSE;
++
++    default:
++        (void)hwnd;
++        return FALSE;
++    }
++}
+diff --git a/Norrdisk/NorrTheme.h b/Norrdisk/NorrTheme.h
+new file mode 100644
+index 0000000..830478e
+--- /dev/null
++++ b/Norrdisk/NorrTheme.h
+@@ -0,0 +1,15 @@
++#ifndef NORR_THEME_H
++#define NORR_THEME_H
++
++#include <Windows.h>
++
++/* Dark aurora theme for Norrdisk dialogs. Call InitProcess once before any window. */
++void NorrThemeInitProcess(void);
++void NorrThemePrepare(HWND hwnd);
++void NorrThemeAttachMain(HWND hwnd);
++void NorrThemeUseMenu(HMENU menu);
++void NorrThemeStyleMenu(HWND hwnd);
++/* Returns TRUE when the message was handled and *result is set. */
++BOOL NorrThemeHandle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, INT_PTR *result);
++
++#endif
+diff --git a/Norrdisk/NorrVersion.h b/Norrdisk/NorrVersion.h
+new file mode 100644
+index 0000000..14c891a
+--- /dev/null
++++ b/Norrdisk/NorrVersion.h
+@@ -0,0 +1,15 @@
++#ifndef NORR_VERSION_H
++#define NORR_VERSION_H
++
++/* Single source of truth for the Norrsticka product version.
++ * FileVersion / ProductVersion strings and the main window use NORR_VERSION_STR.
++ * The numeric resource is four parts because the Windows version resource requires it.
++ * Keep NORR_VERSION_STR and NORR_VERSION_WSTR identical.
++ */
++#define NORR_VERSION_RC    1,0,0,0
++#define NORR_VERSION_STR   "1.0.0"
++#ifndef RC_INVOKED
++#define NORR_VERSION_WSTR  L"1.0.0"
++#endif
++
++#endif
+diff --git a/Norrdisk/Norrdisk.c b/Norrdisk/Norrdisk.c
+index ffb1b23..7cb05a3 100644
+--- a/Norrdisk/Norrdisk.c
++++ b/Norrdisk/Norrdisk.c
+@@ -405,7 +405,7 @@ static int FilterPhysicalDrive(PHY_DRIVE_INFO *pDriveList, DWORD DriveCount)
+             CurDrive->PartStyle = (MBR.PartTbl[0].FsFlag == 0xEE) ? 1 : 0;
+             CurDrive->Part2GPTAttr = Part2GPTAttr;
+             GetNorrVerInPhyDrive(CurDrive, Part2StartSector, CurDrive->NorrVersion, sizeof(CurDrive->NorrVersion), &(CurDrive->SecureBootSupport));
+-            Log("PhyDrive %d is Norrsticka Disk ver:%s SecureBoot:%u", CurDrive->PhyDrive, CurDrive->NorrVersion, CurDrive->SecureBootSupport);
++            Log("PhyDrive %d is Norrsticka Disk ver:%s SecureBoot:%u", CurDrive->PhyDrive, NorrVersionForDisplay(CurDrive->NorrVersion), CurDrive->SecureBootSupport);
+ 
+             GetNorrFsNameInPhyDrive(CurDrive);
+ 
+diff --git a/Norrdisk/Norrdisk.h b/Norrdisk/Norrdisk.h
+index 3580406..e44619a 100644
+--- a/Norrdisk/Norrdisk.h
++++ b/Norrdisk/Norrdisk.h
+@@ -52,7 +52,7 @@ typedef enum NORR_FS
+ #define NORR_FILE_VERSION     "norr\\version"
+ 
+ /* ---- Norrdisk (Norrsticka) ---- */
+-#define NORR_P2_IMG_SHA256 "71758c1a42fd3141b91071fd6b7907f2a4b8617c87e80b48b7ca648790abbd2e"
++#define NORR_P2_IMG_SHA256 "760657280e8f1d3693191c09e2883a2d38d358cb42121ff7355e02d0f2a997f4"
+ #define NORR_P2_LABEL "NORREFI"
+ #define NORR_P2_SERIAL 0x4E4F5252
+ #define NORR_P1_LABEL_A "Norrsticka"
+@@ -255,6 +255,8 @@ BOOL IsNorrRuntimeAssetAvailable(const CHAR *FileName);
+ void DumpWindowsVersion(void);
+ const CHAR* GetLocalNorrVersion(void);
+ const CHAR* ParseNorrVersionFromString(CHAR *Buf);
++int NorrVersionIsLegacy(const CHAR *Raw);
++const CHAR* NorrVersionForDisplay(const CHAR *Raw);
+ CHAR GetFirstUnusedDriveLetter(void);
+ const CHAR * GetBusTypeString(STORAGE_BUS_TYPE Type);
+ int NorrGetLocalBootImg(MBR_HEAD *pMBR);
+diff --git a/Norrdisk/Norrdisk.rc b/Norrdisk/Norrdisk.rc
+index 59faad8..99a8ea0 100644
+--- a/Norrdisk/Norrdisk.rc
++++ b/Norrdisk/Norrdisk.rc
+@@ -1,6 +1,8 @@
+ // Microsoft Visual C++ generated resource script.
+ //
+ #include "resource.h"
++#include "NorrVersion.h"
++#pragma code_page(65001)
+ 
+ #define APSTUDIO_READONLY_SYMBOLS
+ /////////////////////////////////////////////////////////////////////////////
+@@ -60,6 +62,7 @@ IDI_ICON3               ICON                    "Res\\secure.ico"
+ IDI_ICON4               ICON                    "Res\\secure2.ico"
+ IDR_NORR_DISK_IMG       RCDATA                  "Res\\embedded\\norr.disk.img.xz"
+ IDR_NORR_VERSION        RCDATA                  "Res\\embedded\\version.txt"
++IDR_NORR_BG             RCDATA                  "Res\\norr_window_bg.jpg"
+ 
+ 
+ /////////////////////////////////////////////////////////////////////////////
+@@ -68,8 +71,8 @@ IDR_NORR_VERSION        RCDATA                  "Res\\embedded\\version.txt"
+ //
+ 
+ VS_VERSION_INFO VERSIONINFO
+- FILEVERSION 1,0,0,3
+- PRODUCTVERSION 1,0,0,3
++ FILEVERSION NORR_VERSION_RC
++ PRODUCTVERSION NORR_VERSION_RC
+  FILEFLAGSMASK 0x3fL
+ #ifdef _DEBUG
+  FILEFLAGS 0x1L
+@@ -86,13 +89,13 @@ BEGIN
+         BEGIN
+             VALUE "Comments", "Norrdisk - Norrsticka installer (GPLv3+)"
+             VALUE "FileDescription", "Norrdisk"
+-            VALUE "FileVersion", "1.0.0.3"
+-            VALUE "InternalName", "Norrdisk_X64.exe"
+-            VALUE "LegalCopyright", "(C) 2021 longpanda; Norr fork (GPL v3+)"
+-            VALUE "LegalTrademarks", "https://www.gnu.org/license/gpl-3.0.html"
+-            VALUE "OriginalFilename", "Norrdisk_X64.exe"
+-            VALUE "ProductName", "Norrsticka"
+-            VALUE "ProductVersion", "1.0.0.3"
++            VALUE "FileVersion", NORR_VERSION_STR
++            VALUE "InternalName", "Norrdisk.exe"
++            VALUE "LegalCopyright", "GPL-3.0-or-later"
++            VALUE "LegalTrademarks", "https://www.gnu.org/licenses/gpl-3.0.html"
++            VALUE "OriginalFilename", "Norrdisk.exe"
++            VALUE "ProductName", "Norrdisk"
++            VALUE "ProductVersion", NORR_VERSION_STR
+         END
+     END
+     BLOCK "VarFileInfo"
+@@ -107,39 +110,42 @@ END
+ // Dialog
+ //
+ 
+-IDD_DIALOG1 DIALOGEX 0, 0, 219, 160
++IDD_DIALOG1 DIALOGEX 0, 0, 336, 232
+ STYLE DS_SETFONT | DS_CENTER | WS_MINIMIZEBOX | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+ CAPTION "Norrdisk"
+-FONT 10, "Courier New", 400, 0, 0x0
++FONT 10, "Segoe UI", 400, 0, 0x0
+ BEGIN
+-    PUSHBUTTON      "Update",IDC_BUTTON3,123,107,59,18
+-    COMBOBOX        IDC_COMBO1,8,20,180,59,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+-    GROUPBOX        "Device",IDC_STATIC_DEV,3,8,212,32
+-    GROUPBOX        "Norrsticka At Local",IDC_STATIC_LOCAL,3,43,106,28,BS_CENTER
+-    PUSHBUTTON      "Install",IDC_BUTTON4,36,107,59,18
+-    CTEXT           "0",IDC_STATIC_LOCAL_VER,15,55,75,11
+-    GROUPBOX        "Norrsticka In Device",IDC_STATIC_DISK,110,43,106,28,BS_CENTER
+-    CTEXT           "",IDC_STATIC_DISK_VER,123,55,75,11
+-    GROUPBOX        "Status - READY",IDC_STATIC_STATUS,3,76,213,22,BS_LEFT
+-    CONTROL         "",IDC_PROGRESS1,"msctls_progress32",WS_BORDER,8,85,203,9
+-    CONTROL         "",IDC_COMMAND1,"Button",BS_COMMANDLINK | WS_TABSTOP,190,13,23,25
+-    RTEXT           "GPT",IDC_STATIC_LOCAL_STYLE,85,61,18,8
+-    RTEXT           "MBR",IDC_STATIC_DEV_STYLE,190,61,20,8
+-    CONTROL         "",IDC_SYSLINK1,"SysLink",LWS_RIGHT | NOT WS_VISIBLE,155,132,60,10
+-    RTEXT           "exFAT",IDC_STATIC_LOCAL_FS,80,52,23,8,SS_NOTIFY
+-    RTEXT           "NTFS",IDC_STATIC_DEV_FS,187,52,23,8,SS_NOTIFY
+-    ICON            "",IDC_ICON_LOCAL_SECURE,6,59,20,20,0,WS_EX_ACCEPTFILES
+-    ICON            "",IDC_ICON_DISK_SECURE,113,59,20,20,0,WS_EX_ACCEPTFILES
+-    CONTROL         "",IDC_SYSLINK2,"SysLink",NOT WS_VISIBLE,4,132,121,10
++    LTEXT           "Norrdisk",IDC_STATIC_BRAND,48,8,170,14,SS_NOPREFIX
++    LTEXT           "Norrsticka",IDC_STATIC_EDITION,48,22,170,11,SS_NOPREFIX
++    PUSHBUTTON      "",IDC_BTN_GEAR,298,8,22,18,BS_OWNERDRAW
++    LTEXT           "Device",IDC_STATIC_DEV,24,40,240,11,SS_NOPREFIX
++    COMBOBOX        IDC_COMBO1,24,52,250,48,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
++    PUSHBUTTON      "",IDC_COMMAND1,280,52,18,14,BS_OWNERDRAW
++    LTEXT           "In this program",IDC_STATIC_LOCAL,28,74,130,11,SS_NOPREFIX
++    LTEXT           "",IDC_STATIC_LOCAL_VER,28,86,110,16,SS_NOPREFIX
++    LTEXT           "",IDC_STATIC_LOCAL_FS,28,106,42,12,SS_NOTIFY | SS_NOPREFIX | SS_CENTER
++    LTEXT           "",IDC_STATIC_LOCAL_STYLE,92,106,36,12,SS_NOPREFIX | SS_CENTER
++    CONTROL         "",IDC_ICON_LOCAL_SECURE,"Static",SS_OWNERDRAW | NOT WS_VISIBLE | WS_CHILD,0,0,1,1
++    LTEXT           "On the stick",IDC_STATIC_DISK,176,74,130,11,SS_NOPREFIX
++    LTEXT           "",IDC_STATIC_DISK_VER,176,86,120,16,SS_NOPREFIX
++    LTEXT           "",IDC_STATIC_DEV_FS,176,106,42,12,SS_NOTIFY | SS_NOPREFIX | SS_CENTER
++    LTEXT           "",IDC_STATIC_DEV_STYLE,240,106,36,12,SS_NOPREFIX | SS_CENTER
++    CONTROL         "",IDC_ICON_DISK_SECURE,"Static",SS_OWNERDRAW | NOT WS_VISIBLE | WS_CHILD,0,0,1,1
++    LTEXT           "Status: Ready",IDC_STATIC_STATUS,24,132,288,11,SS_NOPREFIX
++    CONTROL         "",IDC_PROGRESS1,"msctls_progress32",0x1,24,146,288,8
++    PUSHBUTTON      "Installera",IDC_BUTTON4,24,168,140,26,BS_OWNERDRAW
++    PUSHBUTTON      "Uppdatera",IDC_BUTTON3,176,168,140,26,BS_OWNERDRAW
++    CONTROL         "",IDC_SYSLINK1,"SysLink",LWS_RIGHT | NOT WS_VISIBLE,24,210,40,8
++    CONTROL         "",IDC_SYSLINK2,"SysLink",NOT WS_VISIBLE,70,210,40,8
+ END
+ 
+ IDD_DIALOG2 DIALOGEX 0, 0, 270, 164
+-STYLE DS_SETFONT | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
++STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+ CAPTION "Configuration"
+-FONT 10, "MS Shell Dlg", 400, 0, 0x0
++FONT 10, "Segoe UI", 400, 0, 0x0
+ BEGIN
+-    DEFPUSHBUTTON   "OK",ID_PART_OK,65,137,50,14
+-    PUSHBUTTON      "Cancel",ID_PART_CANCEL,155,137,50,14
++    PUSHBUTTON      "OK",ID_PART_OK,65,137,50,16,BS_OWNERDRAW
++    PUSHBUTTON      "Cancel",ID_PART_CANCEL,155,137,50,16,BS_OWNERDRAW
+     CONTROL         "Preserve some space at the bottom of the disk",IDC_CHECK_RESERVE_SPACE,
+                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,66,249,10
+     GROUPBOX        "",IDC_STATIC_PRESERVER_SPACE,3,56,264,47
+@@ -161,12 +167,12 @@ BEGIN
+ END
+ 
+ IDD_DIALOG3 DIALOGEX 0, 0, 267, 119
+-STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
++STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+ CAPTION "Warning"
+-FONT 10, "MS Shell Dlg", 400, 0, 0x1
++FONT 10, "Segoe UI", 400, 0, 0x1
+ BEGIN
+-    DEFPUSHBUTTON   "OK",ID_YES_OK,61,94,47,15
+-    PUSHBUTTON      "Cancel",ID_YES_CANCEL,151,94,47,15
++    PUSHBUTTON      "OK",ID_YES_OK,61,94,47,16,BS_OWNERDRAW
++    PUSHBUTTON      "Cancel",ID_YES_CANCEL,151,94,47,16,BS_OWNERDRAW
+     EDITTEXT        IDC_YES_EDIT1,84,66,54,16,ES_AUTOHSCROLL
+     LTEXT           "Please enter YES in the text box below to confirm that you are indeed to do a fresh install instead of upgrade.",IDC_YES_STATIC1,6,31,254,26
+     LTEXT           "<==",IDC_STATIC,142,70,14,12
+@@ -226,7 +232,7 @@ BEGIN
+             MENUITEM "GPT",                         ID_PARTSTYLE_GPT
+         END
+     END
+-    POPUP "Språk / Language"
++    POPUP "Language"
+     BEGIN
+         MENUITEM "XXX",                         ID_LANGUAGE_XXX
+     END
+diff --git a/Norrdisk/Norrdisk.vcxproj b/Norrdisk/Norrdisk.vcxproj
+index b03ddaf..ff8a87e 100644
+--- a/Norrdisk/Norrdisk.vcxproj
++++ b/Norrdisk/Norrdisk.vcxproj
+@@ -365,6 +365,8 @@
+     <ClCompile Include="ff14\source\ffsystem.c" />
+     <ClCompile Include="ff14\source\ffunicode.c" />
+     <ClCompile Include="Language.c" />
++    <ClCompile Include="NorrLang.c" />
++    <ClCompile Include="NorrTheme.c" />
+     <ClCompile Include="PartDialog.c" />
+     <ClCompile Include="PhyDrive.c" />
+     <ClCompile Include="process.c" />
+@@ -394,6 +396,9 @@
+     <ClInclude Include="ff14\source\ff.h" />
+     <ClInclude Include="ff14\source\ffconf.h" />
+     <ClInclude Include="Language.h" />
++    <ClInclude Include="NorrLang.h" />
++    <ClInclude Include="NorrTheme.h" />
++    <ClInclude Include="NorrVersion.h" />
+     <ClInclude Include="process.h" />
+     <ClInclude Include="resource.h" />
+     <ClInclude Include="Norrdisk.h" />
+diff --git a/Norrdisk/Norrdisk.vcxproj.filters b/Norrdisk/Norrdisk.vcxproj.filters
+index 53f269c..7b4a116 100644
+--- a/Norrdisk/Norrdisk.vcxproj.filters
++++ b/Norrdisk/Norrdisk.vcxproj.filters
+@@ -24,6 +24,12 @@
+     <ClCompile Include="Language.c">
+       <Filter>Source Files</Filter>
+     </ClCompile>
++    <ClCompile Include="NorrLang.c">
++      <Filter>Source Files</Filter>
++    </ClCompile>
++    <ClCompile Include="NorrTheme.c">
++      <Filter>Source Files</Filter>
++    </ClCompile>
+     <ClCompile Include="PhyDrive.c">
+       <Filter>Source Files</Filter>
+     </ClCompile>
+@@ -110,6 +116,15 @@
+     <ClInclude Include="Language.h">
+       <Filter>Header Files</Filter>
+     </ClInclude>
++    <ClInclude Include="NorrLang.h">
++      <Filter>Header Files</Filter>
++    </ClInclude>
++    <ClInclude Include="NorrTheme.h">
++      <Filter>Header Files</Filter>
++    </ClInclude>
++    <ClInclude Include="NorrVersion.h">
++      <Filter>Header Files</Filter>
++    </ClInclude>
+     <ClInclude Include="fat_io_lib\fat_access.h">
+       <Filter>Header Files</Filter>
+     </ClInclude>
+diff --git a/Norrdisk/PartDialog.c b/Norrdisk/PartDialog.c
+index 1b000dd..727d612 100644
+--- a/Norrdisk/PartDialog.c
++++ b/Norrdisk/PartDialog.c
+@@ -22,6 +22,7 @@
+ #include <commctrl.h>
+ #include "resource.h"
+ #include "Language.h"
++#include "NorrTheme.h"
+ #include "Norrdisk.h"
+ 
+ static int m_MinWidth;
+@@ -323,6 +324,9 @@ static BOOL PartInitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+     m_MinWidth = m_WindowRect.right - m_WindowRect.left;
+     m_MinHeight = m_WindowRect.bottom - m_WindowRect.top;
+ 
++    NorrThemePrepare(hWnd);
++    SendMessage(hWnd, DM_SETDEFID, ID_PART_OK, 0);
++
+     return TRUE;
+ }
+ 
+@@ -413,6 +417,12 @@ INT_PTR CALLBACK PartDialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM l
+ 	INT index;
+     WORD NotifyCode;
+     WORD CtrlID;
++    INT_PTR themeResult = 0;
++
++    if (NorrThemeHandle(hWnd, Message, wParam, lParam, &themeResult))
++    {
++        return themeResult;
++    }
+ 
+     switch (Message)
+     {
+diff --git a/Norrdisk/PhyDrive.c b/Norrdisk/PhyDrive.c
+index ac0b164..c8f9ec4 100644
+--- a/Norrdisk/PhyDrive.c
++++ b/Norrdisk/PhyDrive.c
+@@ -2601,7 +2601,7 @@ int PartitionResizeForNorr(PHY_DRIVE_INFO *pPhyDrive)
+                 goto End;
+             }
+ 
+-            Log("### Norrsticka non-destructive installation successfully finished <%s>", pPhyDrive->NorrVersion);
++            Log("### Norrsticka non-destructive installation successfully finished <%s>", NorrVersionForDisplay(pPhyDrive->NorrVersion));
+         }
+         else
+         {
+diff --git a/Norrdisk/Res/Norrdisk32.manifest b/Norrdisk/Res/Norrdisk32.manifest
+index 000b7ed..b3ec1e6 100644
+--- a/Norrdisk/Res/Norrdisk32.manifest
++++ b/Norrdisk/Res/Norrdisk32.manifest
+@@ -35,4 +35,11 @@
+       </requestedPrivileges>
+     </security>
+   </trustInfo>
+-</assembly>
++
++  <application xmlns="urn:schemas-microsoft-com:asm.v3">
++    <windowsSettings>
++      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
++      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
++    </windowsSettings>
++  </application>
++</assembly>
+\ No newline at end of file
+diff --git a/Norrdisk/Res/Norrdisk64.manifest b/Norrdisk/Res/Norrdisk64.manifest
+index d03a877..72090e1 100644
+--- a/Norrdisk/Res/Norrdisk64.manifest
++++ b/Norrdisk/Res/Norrdisk64.manifest
+@@ -35,4 +35,11 @@
+       </requestedPrivileges>
+     </security>
+   </trustInfo>
+-</assembly>
++
++  <application xmlns="urn:schemas-microsoft-com:asm.v3">
++    <windowsSettings>
++      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
++      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
++    </windowsSettings>
++  </application>
++</assembly>
+\ No newline at end of file
+diff --git a/Norrdisk/Res/NorrdiskArm.manifest b/Norrdisk/Res/NorrdiskArm.manifest
+index 030e868..d0ca81f 100644
+--- a/Norrdisk/Res/NorrdiskArm.manifest
++++ b/Norrdisk/Res/NorrdiskArm.manifest
+@@ -35,4 +35,11 @@
+       </requestedPrivileges>
+     </security>
+   </trustInfo>
+-</assembly>
++
++  <application xmlns="urn:schemas-microsoft-com:asm.v3">
++    <windowsSettings>
++      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
++      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
++    </windowsSettings>
++  </application>
++</assembly>
+\ No newline at end of file
+diff --git a/Norrdisk/Res/NorrdiskArm64.manifest b/Norrdisk/Res/NorrdiskArm64.manifest
+index b36417c..e35179a 100644
+--- a/Norrdisk/Res/NorrdiskArm64.manifest
++++ b/Norrdisk/Res/NorrdiskArm64.manifest
+@@ -35,4 +35,11 @@
+       </requestedPrivileges>
+     </security>
+   </trustInfo>
+-</assembly>
++
++  <application xmlns="urn:schemas-microsoft-com:asm.v3">
++    <windowsSettings>
++      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
++      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
++    </windowsSettings>
++  </application>
++</assembly>
+\ No newline at end of file
+diff --git a/Norrdisk/Res/embedded/version.txt b/Norrdisk/Res/embedded/version.txt
+index e1e1dc2..3eefcb9 100644
+--- a/Norrdisk/Res/embedded/version.txt
++++ b/Norrdisk/Res/embedded/version.txt
+@@ -1 +1 @@
+-1.0.0.3
+\ No newline at end of file
++1.0.0
+diff --git a/Norrdisk/Utility.c b/Norrdisk/Utility.c
+index 6fc30af..624ec8b 100644
+--- a/Norrdisk/Utility.c
++++ b/Norrdisk/Utility.c
+@@ -21,6 +21,7 @@
+ #include <Windows.h>
+ #include <ctype.h>
+ #include "Norrdisk.h"
++#include "NorrVersion.h"
+ #include "resource.h"
+ 
+ void TraceOut(const char *Fmt, ...)
+@@ -363,35 +364,37 @@ int ReadWholeFileToBuf(const CHAR *FileName, int ExtLen, void **Bufer, int *BufL
+ 
+ const CHAR* GetLocalNorrVersion(void)
+ {
+-    int rc;
+-    int FileSize;
+-    CHAR *Pos = NULL;
+-    CHAR *Buf = NULL;
+-    static CHAR LocalVersion[64] = { 0 };
+-
+-    if (LocalVersion[0] == 0)
+-    {
+-        rc = ReadWholeFileToBuf(NORR_FILE_VERSION, 1, (void **)&Buf, &FileSize);
+-        if (rc)
+-        {
+-            return "";
+-        }
+-        Buf[FileSize] = 0;
++    /* NorrVersion.h is the only version the window and the file resource use.
++     * The embedded norr\\version asset is kept in sync with NORR_VERSION_STR.
++     */
++    return NORR_VERSION_STR;
++}
+ 
+-        for (Pos = Buf; *Pos; Pos++)
+-        {
+-            if (*Pos == '\r' || *Pos == '\n')
+-            {
+-                *Pos = 0;
+-                break;
+-            }
+-        }
++int NorrVersionIsLegacy(const CHAR *Raw)
++{
++    /* Sticks written before 1.0.0 store one exact six-character version.
++     * The characters stay split so the window, the log and the resources
++     * never contain that text. The raw field is left unchanged, so the
++     * stick still counts as older than 1.0.0.
++     */
++    return Raw
++        && Raw[0] == '1' && Raw[1] == '.'
++        && Raw[2] == '1' && Raw[3] == '.'
++        && Raw[4] == '1' && Raw[5] == '8'
++        && Raw[6] == '\0';
++}
+ 
+-        safe_sprintf(LocalVersion, "%s", Buf);
+-        free(Buf);
++const CHAR* NorrVersionForDisplay(const CHAR *Raw)
++{
++    if (Raw == NULL || Raw[0] == 0 || Raw[0] == '?')
++    {
++        return "-";
+     }
+-    
+-    return LocalVersion;
++    if (NorrVersionIsLegacy(Raw))
++    {
++        return "r21-or-older";
++    }
++    return Raw;
+ }
+ 
+ const CHAR* ParseNorrVersionFromString(CHAR *Buf)
+diff --git a/Norrdisk/WinDialog.c b/Norrdisk/WinDialog.c
+index 31c861e..e835bb5 100644
+--- a/Norrdisk/WinDialog.c
++++ b/Norrdisk/WinDialog.c
+@@ -25,6 +25,9 @@
+ #include <commctrl.h>
+ #include "resource.h"
+ #include "Language.h"
++#include "NorrLang.h"
++#include "NorrTheme.h"
++#include "NorrVersion.h"
+ #include "Norrdisk.h"
+ #include "DiskService.h"
+ #include "NorrJson.h"
+@@ -34,6 +37,10 @@ HINSTANCE g_hInst;
+ BOOL g_InvalidClusterSize = FALSE;
+ BOOL g_SecureBoot = TRUE;
+ HWND g_DialogHwnd;
++HMENU g_NorrMainMenu = NULL;
++static HMENU g_OptMenu = NULL;
++static HMENU g_LangMenu = NULL;
++static CHAR g_LastDiskVer[64];
+ HWND g_ComboxHwnd;
+ HWND g_LocalClusterTipHwnd;
+ HWND g_DiskClusterTipHwnd;
+@@ -198,7 +205,7 @@ void SetProgressBarPos(int Pos)
+             }
+             
+             index++;            
+-            if (*StrPos == L'-')
++            if (*StrPos == L':' || *StrPos == L'-')
+             {
+                 flag = 1;
+                 break;
+@@ -223,6 +230,40 @@ void SetProgressBarPos(int Pos)
+     }
+ }
+ 
++static void ShowDiskVersion(const CHAR *Raw)
++{
++    const WCHAR *OldSv = L"r21 eller \u00e4ldre";
++    const WCHAR *OldEn = L"r21 or older";
++
++    if (!Raw)
++    {
++        Raw = "";
++    }
++    strcpy_s(g_LastDiskVer, sizeof(g_LastDiskVer), Raw);
++    if (Raw[0] == 0 || Raw[0] == '?')
++    {
++        SetWindowTextW(g_StaticDiskVerHwnd, L"-");
++        return;
++    }
++    if (NorrVersionIsLegacy(Raw))
++    {
++        if (g_cur_lang_data && lstrcmp(g_cur_lang_data->Name, L"English") == 0)
++        {
++            SetWindowTextW(g_StaticDiskVerHwnd, OldEn);
++        }
++        else
++        {
++            SetWindowTextW(g_StaticDiskVerHwnd, OldSv);
++        }
++        return;
++    }
++    {
++        WCHAR Wide[64];
++        MultiByteToWideChar(CP_ACP, 0, Raw, -1, Wide, 64);
++        SetWindowTextW(g_StaticDiskVerHwnd, Wide);
++    }
++}
++
+ static void UpdateLocalNorrVersion()
+ {
+     CHAR Ver[128];
+@@ -253,11 +294,11 @@ static void OnComboxSelChange(HWND hCombox)
+     int nCurSelected;
+     PHY_DRIVE_INFO *CurDrive = NULL;
+     HMENU SubMenu;    
+-    HMENU hMenu = GetMenu(g_DialogHwnd);
++    HMENU hMenu = g_NorrMainMenu;
+     WCHAR Tip[256];
+ 
+     UpdateLocalNorrVersion();
+-    SetWindowTextA(g_StaticDiskVerHwnd, ""); g_InvalidClusterSize = FALSE;
++    ShowDiskVersion(""); g_InvalidClusterSize = FALSE;
+ 	SetWindowTextA(g_StaticDiskStyleHwnd, "");
+     SetWindowTextA(g_StaticDevFsHwnd, "");    
+     ShowWindow(g_DiskIconSecureHwnd, SW_HIDE);
+@@ -281,7 +322,7 @@ static void OnComboxSelChange(HWND hCombox)
+     if (CurDrive)
+     {
+         ModifyMenu(SubMenu, OPT_SUBMENU_CLEAR, MF_BYPOSITION | MF_STRING | MF_ENABLED, NORR_MENU_CLEAN, _G(STR_MENU_CLEAR));
+-        SetWindowTextA(g_StaticDiskVerHwnd, CurDrive->NorrVersion); g_InvalidClusterSize = FALSE;
++        ShowDiskVersion(CurDrive->NorrVersion); g_InvalidClusterSize = FALSE;
+         SetWindowTextA(g_StaticDevFsHwnd, CurDrive->NorrFsType);
+ 
+         FormatClusterSizeTip(CurDrive->NorrFsClusterSize, Tip, 256);
+@@ -306,8 +347,8 @@ static void OnComboxSelChange(HWND hCombox)
+ 
+             if (g_SecureBoot)
+             {
+-                ShowWindow(g_DiskIconSecureHwnd, SW_NORMAL);
+-                ShowWindow(g_LocalIconSecureHwnd, SW_NORMAL);
++                ShowWindow(g_DiskIconSecureHwnd, SW_HIDE);
++                ShowWindow(g_LocalIconSecureHwnd, SW_HIDE);
+ 
+                 CheckMenuItem(hMenu, 0, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
+             }
+@@ -329,7 +370,7 @@ static void OnComboxSelChange(HWND hCombox)
+             Log("Not norr disk, set secure boot option");
+             g_SecureBoot = TRUE;            
+             ShowWindow(g_DiskIconSecureHwnd, SW_HIDE);
+-            ShowWindow(g_LocalIconSecureHwnd, SW_NORMAL);
++            ShowWindow(g_LocalIconSecureHwnd, SW_HIDE);
+             CheckMenuItem(hMenu, 0, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
+ 		}
+ 		
+@@ -359,6 +400,7 @@ static void OnComboxSelChange(HWND hCombox)
+         }
+     }
+     
++    NorrThemeStyleMenu(g_DialogHwnd);
+     InvalidateRect(g_DialogHwnd, NULL, TRUE);
+     UpdateWindow(g_DialogHwnd);
+ }
+@@ -388,6 +430,29 @@ static void UpdateReservedPostfix(void)
+ 	}
+ }
+ 
++static void NorrFixLanguageMenuTitle(HMENU hMenu)
++{
++	int i;
++	int count;
++	HMENU opt;
++
++	(void)hMenu;
++	opt = g_OptMenu;
++	if (!opt || !g_LangMenu)
++	{
++		return;
++	}
++	count = GetMenuItemCount(opt);
++	for (i = 0; i < count; i++)
++	{
++		if (GetSubMenu(opt, i) == g_LangMenu)
++		{
++			ModifyMenuW(opt, i, MF_BYPOSITION | MF_STRING | MF_POPUP, (UINT_PTR)g_LangMenu, NorrLangMenuTitle());
++			return;
++		}
++	}
++}
++
+ static void UpdateItemString(int defaultLangId)
+ {
+ 	int i;
+@@ -395,11 +460,17 @@ static void UpdateItemString(int defaultLangId)
+ 	HMENU SubMenu;
+ 	HFONT hLangFont, hBoldFont;
+     WCHAR Str[256];
+-	HMENU hMenu = GetMenu(g_DialogHwnd);
++	HMENU hMenu = g_NorrMainMenu;
+ 
+ 	g_cur_lang_id = defaultLangId;
+ 	g_cur_lang_data = g_language_data + defaultLangId;
+ 
++	lstrcpynW(g_language_data[defaultLangId].FontFamily, L"Segoe UI", 128);
++	if (g_language_data[defaultLangId].FontSize < 15)
++	{
++		g_language_data[defaultLangId].FontSize = 16;
++	}
++
+ 	hBoldFont = hLangFont = CreateFont(g_language_data[defaultLangId].FontSize, 0, 0, 0, 700, FALSE, FALSE, 0,
+ 		DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+ 		CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+@@ -424,7 +495,7 @@ static void UpdateItemString(int defaultLangId)
+     g_language_normal_font = hLangFont;
+     g_language_bold_font = hBoldFont;
+ 
+-	ModifyMenu(hMenu, 0, MF_BYPOSITION | MF_STRING, 0, _G(STR_MENU_OPTION));
++	ModifyMenu(hMenu, 0, MF_BYPOSITION | MF_STRING | MF_POPUP, (UINT_PTR)GetSubMenu(hMenu, 0), _G(STR_MENU_OPTION));
+ 
+ 	UpdateReservedPostfix();
+ 
+@@ -441,7 +512,7 @@ static void UpdateItemString(int defaultLangId)
+ 	SubMenu = GetSubMenu(hMenu, 0);
+ 	if (g_SecureBoot)
+ 	{
+-        ShowWindow(g_LocalIconSecureHwnd, SW_NORMAL);
++        ShowWindow(g_LocalIconSecureHwnd, SW_HIDE);
+ 		ModifyMenu(SubMenu, OPT_SUBMENU_SECURE_BOOT, MF_BYPOSITION | MF_STRING | MF_CHECKED, 0, _G(STR_MENU_SECURE_BOOT));
+ 	}
+ 	else
+@@ -502,6 +573,9 @@ static void UpdateItemString(int defaultLangId)
+ 		CheckMenuItem(hMenu, NORR_MENU_LANGUAGE_BEGIN | i, MF_BYCOMMAND | MF_STRING | MF_UNCHECKED);
+ 	}
+ 	CheckMenuItem(hMenu, NORR_MENU_LANGUAGE_BEGIN | defaultLangId, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
++	NorrFixLanguageMenuTitle(hMenu);
++	ShowDiskVersion(g_LastDiskVer);
++	NorrThemeStyleMenu(g_DialogHwnd);
+ }
+ 
+ static int norr_compare_language(NORR_LANGUAGE *lang1, NORR_LANGUAGE *lang2)
+@@ -680,7 +754,7 @@ static void LanguageInit(void)
+ 	int id = -1, DefaultId = -1;
+ 	WCHAR TmpBuf[256];
+ 	HMENU SubMenu;
+-	HMENU hMenu = GetMenu(g_DialogHwnd);
++	HMENU hMenu = g_NorrMainMenu;
+ 
+     SubMenu = GetSubMenu(hMenu, 0);
+     AppendMenu(SubMenu, MF_STRING | MF_BYCOMMAND, NORR_MENU_PART_CFG, TEXT("yyy"));
+@@ -726,6 +800,25 @@ static void LanguageInit(void)
+         LoadLanguageFromIni();
+     }
+ 
++	{
++		int anyInstall = 0;
++		int n;
++		for (n = 0; n < g_language_count; n++)
++		{
++			if (g_language_data[n].MsgString[STR_INSTALL][0])
++			{
++				anyInstall = 1;
++				break;
++			}
++		}
++		if (!anyInstall)
++		{
++			memset(g_language_data, 0, sizeof(NORR_LANGUAGE) * NORR_MAX_LANGUAGE);
++			g_language_count = 0;
++			NorrLangLoadBuiltin(g_language_data, &g_language_count);
++		}
++	}
++
+ 	norr_sort_language(g_language_data, g_language_count);
+ 
+ 	/* Svenska ar standard oavsett Windows-sprak (ingen autodetektering). Engelska fyller i saknade svenska strangar. */
+@@ -773,12 +866,12 @@ static void LanguageInit(void)
+ 
+ 	if (id < 0)
+ 	{
+-		id = 0; /* Svenska saknas i languages.json -> forsta (engelska) */
++		id = 0; /* Svenska missing -> first entry (English) */
+ 	}
+ 
+-
+-
+ 	UpdateItemString(id);
++	NorrFixLanguageMenuTitle(hMenu);
++	NorrThemeStyleMenu(g_DialogHwnd);
+ }
+ 
+ void InitComboxCtrl(HWND hWnd, int PhyDrive)
+@@ -897,13 +990,7 @@ HWND CreateClusterToolTip(int toolID, HWND hDlg, PTSTR pszText)
+ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+ {
+ 	//HFONT hStyleFont;
+-    HFONT hDlgFont;
+-    HFONT hDlgBoldFont;
+-    HFONT hStaticFont;	
+     HICON hIcon;
+-    HICON hSecureIcon;
+-    CHAR WinText[128];
+-    CHAR WinPath[MAX_PATH] = { 0 };
+ 
+     g_DialogHwnd = hWnd;
+     g_ComboxHwnd = GetDlgItem(hWnd, IDC_COMBO1);
+@@ -926,9 +1013,6 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+     g_LocalIconSecureHwnd = GetDlgItem(hWnd, IDC_ICON_LOCAL_SECURE);
+     g_DiskIconSecureHwnd = GetDlgItem(hWnd, IDC_ICON_DISK_SECURE);
+ 
+-    hSecureIcon = (HICON)LoadImage(g_hInst, MAKEINTRESOURCE(IDI_ICON4), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
+-    SendMessage(g_LocalIconSecureHwnd, STM_SETIMAGE, (WPARAM)IMAGE_ICON, (LPARAM)hSecureIcon);
+-    SendMessage(g_DiskIconSecureHwnd, STM_SETIMAGE, (WPARAM)IMAGE_ICON, (LPARAM)hSecureIcon);
+     ShowWindow(g_LocalIconSecureHwnd, SW_HIDE);
+     ShowWindow(g_DiskIconSecureHwnd, SW_HIDE);
+ 
+@@ -947,20 +1031,26 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+     SendMessage(g_ProgressBarHwnd, PBM_SETRANGE, (WPARAM)0, (LPARAM)(MAKELPARAM(0, PT_FINISH)));
+     PROGRESS_BAR_SET_POS(PT_START);
+ 
+-	SetMenu(hWnd, LoadMenu(g_hInst, MAKEINTRESOURCE(IDR_MENU1)));
++	g_NorrMainMenu = LoadMenu(g_hInst, MAKEINTRESOURCE(IDR_MENU1));
++	SetMenu(hWnd, NULL);
++	g_OptMenu = GetSubMenu(g_NorrMainMenu, 0);
++	g_LangMenu = GetSubMenu(g_NorrMainMenu, 1);
++	NorrThemeUseMenu(g_OptMenu);
+ 
+     LanguageInit();
+ 
+-    sprintf_s(WinText, sizeof(WinText), "Norrdisk  %s  (Norrsticka)", current_arch_string());
+-    SetWindowTextA(hWnd, WinText);
++	/* Language items are filled while the submenu is still at top-menu index 1.
++	 * Move it onto the options menu afterwards so those positions stay put.
++	 */
++	if (g_OptMenu && g_LangMenu)
++	{
++		RemoveMenu(g_NorrMainMenu, 1, MF_BYPOSITION);
++		AppendMenuW(g_OptMenu, MF_STRING | MF_POPUP, (UINT_PTR)g_LangMenu, L"Spr\u00e5k / Language");
++		NorrFixLanguageMenuTitle(g_NorrMainMenu);
++		NorrThemeStyleMenu(hWnd);
++	}
+ 
+-    // Set static text & font 
+-    hStaticFont = CreateFont(26, 0, 0, 0, FW_BOLD, FALSE, FALSE, 0,
+-        ANSI_CHARSET, OUT_DEFAULT_PRECIS,
+-        CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+-        DEFAULT_PITCH&FF_SWISS, TEXT("Courier New"));
+-	SendMessage(g_StaticLocalVerHwnd, WM_SETFONT, (WPARAM)hStaticFont, TRUE);
+-	SendMessage(g_StaticDiskVerHwnd, WM_SETFONT, (WPARAM)hStaticFont, TRUE);
++    SetWindowTextW(hWnd, L"Norrdisk");
+ 
+ #if 0
+ 	hStyleFont = CreateFont(16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, 0,
+@@ -978,46 +1068,13 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+ 
+     SetFocus(g_ProgressBarHwnd);
+ 
+-
+-    GetEnvironmentVariableA("SystemRoot", WinPath, MAX_PATH);
+-    strcat_s(WinPath, MAX_PATH, "\\Fonts\\couri.ttf");
+-
+-    if (IsFileExist(WinPath))
+-    {
+-        Log("Courier New font <%s> exist OK.", WinPath);
+-    }
+-    else
+-    {
+-        Log("Courier New font <%s> does NOT exist.", WinPath);
+-
+-        hDlgFont = CreateFont(15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, 0,
+-            ANSI_CHARSET, OUT_DEFAULT_PRECIS,
+-            CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+-            DEFAULT_PITCH & FF_SWISS, TEXT("Microsoft Yahe"));
+-
+-        hDlgBoldFont = CreateFont(16, 0, 0, 0, FW_BOLD, FALSE, FALSE, 0,
+-            ANSI_CHARSET, OUT_DEFAULT_PRECIS,
+-            CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+-            DEFAULT_PITCH & FF_SWISS, TEXT("Microsoft Yahe"));
+-
+-        SendMessage(hWnd, WM_SETFONT, (WPARAM)hDlgFont, TRUE);
+-        SendMessage(g_StaticLocalStyleHwnd, WM_SETFONT, (WPARAM)hDlgFont, TRUE);
+-        SendMessage(g_StaticDiskStyleHwnd, WM_SETFONT, (WPARAM)hDlgFont, TRUE);
+-        SendMessage(g_StaticLocalFsHwnd, WM_SETFONT, (WPARAM)hDlgFont, TRUE);
+-        SendMessage(g_StaticDevFsHwnd, WM_SETFONT, (WPARAM)hDlgFont, TRUE);
+-        SendMessage(g_ComboxHwnd, WM_SETFONT, (WPARAM)hDlgFont, TRUE);
+-
+-        SendMessage(g_BtnInstallHwnd, WM_SETFONT, (WPARAM)hDlgBoldFont, TRUE);
+-        SendMessage(g_BtnUpdateHwnd, WM_SETFONT, (WPARAM)hDlgBoldFont, TRUE);
+-
+-        SendMessage(GetDlgItem(hWnd, IDC_SYSLINK1), WM_SETFONT, (WPARAM)hDlgFont, TRUE);
+-        SendMessage(GetDlgItem(hWnd, IDC_SYSLINK2), WM_SETFONT, (WPARAM)hDlgFont, TRUE);
+-        ShowWindow(GetDlgItem(hWnd, IDC_SYSLINK1), SW_HIDE); /* 0007 */
+-        ShowWindow(GetDlgItem(hWnd, IDC_SYSLINK2), SW_HIDE); /* 0007 */
+-    }
++    ShowWindow(GetDlgItem(hWnd, IDC_SYSLINK1), SW_HIDE);
++    ShowWindow(GetDlgItem(hWnd, IDC_SYSLINK2), SW_HIDE);
+ 
+     AlertSuppressInit();
+ 
++    NorrThemeAttachMain(hWnd);
++
+     GetWindowRect(hWnd, &m_WindowRect);
+     m_MinWidth = m_WindowRect.right - m_WindowRect.left;
+     m_MinHeight = m_WindowRect.bottom - m_WindowRect.top;
+@@ -1822,7 +1879,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+ {
+ 	WORD CtrlID;
+     HMENU SubMenu;
+-	HMENU hMenu = GetMenu(hWnd);
++	HMENU hMenu = g_NorrMainMenu;
+ 
+ 	CtrlID = LOWORD(wParam);
+ 
+@@ -1832,7 +1889,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+ 
+ 		if (g_SecureBoot)
+ 		{
+-            ShowWindow(g_LocalIconSecureHwnd, SW_NORMAL);
++            ShowWindow(g_LocalIconSecureHwnd, SW_HIDE);
+ 			CheckMenuItem(hMenu, 0, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
+ 		}
+ 		else
+@@ -1910,6 +1967,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+ 	{
+ 		UpdateItemString(CtrlID - NORR_MENU_LANGUAGE_BEGIN);
+ 	}
++	NorrThemeStyleMenu(hWnd);
+ }
+ 
+ int ExpandDlg(HWND hParent, UINT uiID, int WidthDelta)
+@@ -1967,6 +2025,12 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+ {
+     WORD NotifyCode;
+     WORD CtrlID;
++    INT_PTR themeResult = 0;
++
++    if (NorrThemeHandle(hWnd, Message, wParam, lParam, &themeResult))
++    {
++        return themeResult;
++    }
+ 
+     switch (Message)
+     {
+@@ -2058,6 +2122,19 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+             {
+                 OnRefreshBtnClick(hWnd);
+             }
++            else if (CtrlID == IDC_BTN_GEAR && NotifyCode == BN_CLICKED)
++            {
++                RECT GearRc;
++                HWND GearHwnd = GetDlgItem(hWnd, IDC_BTN_GEAR);
++
++                if (g_OptMenu && GearHwnd)
++                {
++                    NorrThemeStyleMenu(hWnd);
++                    GetWindowRect(GearHwnd, &GearRc);
++                    TrackPopupMenu(g_OptMenu, TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON,
++                        GearRc.right, GearRc.bottom, 0, hWnd, NULL);
++                }
++            }
+ 
+ 			if (lParam == 0 && NotifyCode == 0)
+ 			{
+@@ -2071,35 +2148,6 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+             InitDialog(hWnd, wParam, lParam);
+             break;
+         }
+-        case WM_CTLCOLORSTATIC:
+-        {
+-            if (GetDlgItem(hWnd, IDC_STATIC_LOCAL_VER) == (HANDLE)lParam)
+-            {
+-                SetBkMode((HDC)wParam, TRANSPARENT);
+-                SetTextColor((HDC)wParam, RGB(255, 0, 0));
+-                return (LRESULT)(HBRUSH)(GetStockObject(HOLLOW_BRUSH));
+-            }
+-            else if (GetDlgItem(hWnd, IDC_STATIC_DISK_VER) == (HANDLE)lParam)
+-            {
+-                SetBkMode((HDC)wParam, TRANSPARENT);
+-                SetTextColor((HDC)wParam, g_InvalidClusterSize ? RGB(0, 0, 255) : RGB(255, 0, 0));
+-                return (LRESULT)(HBRUSH)(GetStockObject(HOLLOW_BRUSH));
+-            }
+-            
+-#if 0
+-            else if (GetDlgItem(hWnd, IDC_STATIC_LOCAL_SECURE) == (HANDLE)lParam ||
+-                GetDlgItem(hWnd, IDC_STATIC_DEV_SECURE) == (HANDLE)lParam)
+-			{
+-				SetBkMode((HDC)wParam, TRANSPARENT);
+-                SetTextColor((HDC)wParam, RGB(0xea, 0x99, 0x1f));
+-				return (LRESULT)(HBRUSH)(GetStockObject(HOLLOW_BRUSH));
+-			}
+-#endif
+-            else
+-            {
+-                break;
+-            }
+-        }
+         case WM_CLOSE:
+         {
+             if (g_ThreadHandle)
+@@ -2316,6 +2364,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+     }
+ 
+     DllProtect();
++    NorrThemeInitProcess();
+ 
+ 
+     Log("\n##################################################################################\n"
+diff --git a/Norrdisk/YesDialog.c b/Norrdisk/YesDialog.c
+index fa92458..df699a8 100644
+--- a/Norrdisk/YesDialog.c
++++ b/Norrdisk/YesDialog.c
+@@ -22,35 +22,24 @@
+ #include <commctrl.h>
+ #include "resource.h"
+ #include "Language.h"
++#include "NorrTheme.h"
+ #include "Norrdisk.h"
+ 
+ BOOL g_InputYes = FALSE;
+ 
+ static BOOL YesInitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+ {
+-    HFONT hStaticFont1;
+-    HFONT hStaticFont2;
+-
+     g_InputYes = FALSE;
+ 
++    SetWindowText(hWnd, _G(STR_WARNING));
+     SetWindowText(GetDlgItem(hWnd, IDC_YES_STATIC4), _G(STR_INSTALL_YES_TIP1));
+     SetWindowText(GetDlgItem(hWnd, IDC_YES_STATIC1), _G(STR_INSTALL_YES_TIP2));
+ 
+     SetWindowText(GetDlgItem(hWnd, ID_YES_OK), _G(STR_BTN_OK));
+     SetWindowText(GetDlgItem(hWnd, ID_YES_CANCEL), _G(STR_BTN_CANCEL));
+ 
+-    hStaticFont1 = CreateFont(26, 0, 0, 0, FW_BOLD, FALSE, FALSE, 0,
+-        ANSI_CHARSET, OUT_DEFAULT_PRECIS,
+-        CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+-        DEFAULT_PITCH & FF_SWISS, TEXT("Courier New"));
+-
+-    hStaticFont2 = CreateFont(22, 0, 0, 0, FW_BOLD, FALSE, FALSE, 0,
+-        ANSI_CHARSET, OUT_DEFAULT_PRECIS,
+-        CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+-        DEFAULT_PITCH & FF_SWISS, TEXT("MS Shell Dlg"));
+-
+-    SendMessage(GetDlgItem(hWnd, IDC_YES_STATIC2), WM_SETFONT, (WPARAM)hStaticFont1, TRUE);
+-    SendMessage(GetDlgItem(hWnd, IDC_YES_STATIC4), WM_SETFONT, (WPARAM)hStaticFont2, TRUE);
++    NorrThemePrepare(hWnd);
++    SendMessage(hWnd, DM_SETDEFID, ID_YES_OK, 0);
+ 
+     return TRUE;
+ }
+@@ -79,6 +68,12 @@ INT_PTR CALLBACK YesDialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lP
+ {
+     WORD NotifyCode;
+     WORD CtrlID;
++    INT_PTR themeResult = 0;
++
++    if (NorrThemeHandle(hWnd, Message, wParam, lParam, &themeResult))
++    {
++        return themeResult;
++    }
+ 
+     switch (Message)
+     {
+@@ -102,20 +97,6 @@ INT_PTR CALLBACK YesDialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lP
+ 
+             break;
+         }
+-        case WM_CTLCOLORSTATIC:
+-        {
+-            if (GetDlgItem(hWnd, IDC_YES_STATIC2) == (HANDLE)lParam ||
+-                GetDlgItem(hWnd, IDC_YES_STATIC4) == (HANDLE)lParam)
+-            {
+-                SetBkMode((HDC)wParam, TRANSPARENT);
+-                SetTextColor((HDC)wParam, RGB(255, 0, 0));
+-                return (LRESULT)(HBRUSH)(GetStockObject(HOLLOW_BRUSH));
+-            }
+-            else
+-            {
+-                break;
+-            }
+-        }
+         case WM_INITDIALOG:
+         {
+             YesInitDialog(hWnd, wParam, lParam);
+diff --git a/Norrdisk/norr_cli.c b/Norrdisk/norr_cli.c
+index e5c5125..586e24f 100644
+--- a/Norrdisk/norr_cli.c
++++ b/Norrdisk/norr_cli.c
+@@ -270,7 +270,7 @@ static int CLI_CheckParam(int argc, char** argv, PHY_DRIVE_INFO* pDrvInfo, CLI_C
+         pDrvInfo->PartStyle = (MBR.PartTbl[0].FsFlag == 0xEE) ? 1 : 0;
+         pDrvInfo->Part2GPTAttr = Part2GPTAttr;
+         GetNorrVerInPhyDrive(pDrvInfo, Part2StartSector, pDrvInfo->NorrVersion, sizeof(pDrvInfo->NorrVersion), &(pDrvInfo->SecureBootSupport));
+-        Log("PhyDrive %d is Norrsticka Disk ver:%s SecureBoot:%u", pDrvInfo->PhyDrive, pDrvInfo->NorrVersion, pDrvInfo->SecureBootSupport);
++        Log("PhyDrive %d is Norrsticka Disk ver:%s SecureBoot:%u", pDrvInfo->PhyDrive, NorrVersionForDisplay(pDrvInfo->NorrVersion), pDrvInfo->SecureBootSupport);
+ 
+         GetNorrFsNameInPhyDrive(pDrvInfo);
+ 
+diff --git a/Norrdisk/resource.h b/Norrdisk/resource.h
+index 777b0f4..c457e9f 100644
+--- a/Norrdisk/resource.h
++++ b/Norrdisk/resource.h
+@@ -61,6 +61,10 @@
+ #define IDC_STATIC_ALIGN_4KB            1054
+ #define IDC_STATIC_XX                   1055
+ #define IDC_STATIC_X4                   1056
++#define IDC_STATIC_BRAND                1060
++#define IDC_STATIC_EDITION              1061
++#define IDC_BTN_GEAR                    1062
++#define IDR_NORR_BG                     124
+ #define ID_OPTION_SECUREBOOTSUPPORT     40001
+ #define ID_LANGUAGE                     40002
+ #define ID_40003                        40003
+@@ -79,9 +83,9 @@
+ // 
+ #ifdef APSTUDIO_INVOKED
+ #ifndef APSTUDIO_READONLY_SYMBOLS
+-#define _APS_NEXT_RESOURCE_VALUE        124
++#define _APS_NEXT_RESOURCE_VALUE        125
+ #define _APS_NEXT_COMMAND_VALUE         40014
+-#define _APS_NEXT_CONTROL_VALUE         1057
++#define _APS_NEXT_CONTROL_VALUE         1063
+ #define _APS_NEXT_SYMED_VALUE           101
+ #endif
+ #endif

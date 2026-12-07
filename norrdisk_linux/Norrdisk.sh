@@ -15,7 +15,7 @@
 # Medföljande binär tool/mkfs.exfat = exfatprogs 1.2.9 (GPL-2.0-only), musl 1.2.6 (MIT); källa + recept i källarkivet.
 #
 # Norrdisk.sh — Linux installer: blank disk → Norrsticka (MBR P1 exFAT + P2 FAT16 NORREFI)
-# P2 skrivs BIT-EXAKT från den pinnade P2-imagen payload/norr.disk.img.xz (xz 6432379f → rå 71758c1a,
+# P2 skrivs BIT-EXAKT från den pinnade P2-imagen payload/norr.disk.img.xz (xz 3df4457d → rå 76065728,
 #  samma fil som Windows-paketet). Inga lösa EFI-/pin-filer i payloaden: shim (BOOTX64.EFI 1ff3f223) och MokManager
 #  (mmx64.efi 1a3687f9) följer med inuti P2-imagen och kontrolleras därifrån efter skrivning. Ingen mkfs.vfat, ingen
 #  filkopiering till P2. Etikett/volym-id (NORREFI/4E4F5252) ligger i imagen.
@@ -38,14 +38,14 @@ P2_LABEL="NORREFI"
 P2_DIR="norr"
 P2_SERIAL="4E4F5252"
 P2_SECTORS=65536   # 32 MiB @ 512 B = imagens storlek
-P2_IMAGE_XZ_SHA256="6432379f29aee15d4abbdd7df68dc3f9f1f0bb4c9fd0c7b7bbf2984fb8f1eddf"
-P2_IMAGE_RAW_SHA256="71758c1a42fd3141b91071fd6b7907f2a4b8617c87e80b48b7ca648790abbd2e"
+P2_IMAGE_XZ_SHA256="3df4457d4a3fb4ab6d48b710871b26e4a4007d9cf123df1f588e1b564ee61931"
+P2_IMAGE_RAW_SHA256="760657280e8f1d3693191c09e2883a2d38d358cb42121ff7355e02d0f2a997f4"
 P2_IMAGE_BYTES=33554432
 # filer som kontrolleras INUTI P2-imagen efter skrivning (sökväg i P2 = sha)
 P2_MEMBER_PINS="EFI/BOOT/BOOTX64.EFI=1ff3f223c2fcf5b11615d042fcb5674c4651bbbc8505b5b2987d60da0cb65d1a
 EFI/BOOT/mmx64.efi=1a3687f923d077080fe49feb470e3932c2b1d3fd4c6439123aa0226246a24522
 EFI/BOOT/grubx64.efi=e0715c128000710b11e74c6b84f2fc23f245d7ad39c47708bbd57b6d410d0db3
-grub/grub.cfg=9d3b8545345986ec0ce7d94ec0c52ae0a8b28738ae77a45f9ed3fa0f64e10676
+grub/grub.cfg=fa79494f4b62e2b8572fedcbdd47d6ea687d0dd240006c7ceac67ba38d7d7f9f
 norr/norr.cpio=ea8320e6f15aa76eea91ea6fd3b225003e340a0d727604ecf18e69f05b726295
 norr/norr_x86.cpio=05e445d499e6cc3868cfbff73bb4b695dab40036769e48d84054acea001fa618
 norr/norrjump64.exe=bbf6781d3bfd3bd2153fea75031b39c688be5256e7bf598603e8b45dc2561e39
