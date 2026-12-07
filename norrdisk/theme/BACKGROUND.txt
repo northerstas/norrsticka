@@ -5,5 +5,7 @@ norr_window_bg.jpg is built from two photographs supplied by Emil Nordlund:
   (the lake, trees, mountains and grey haze are left out)
 - the frost plate, kept as the icy speckles
 
-The bands sit on Norrsticka dark (#16191d). They are not the GRUB menu files
-in recipes/grub/memdisk.tar. Norrsticka may ship the composite inside Norrdisk.exe.
+The bands sit on Norrsticka dark (#16191d), in the same place as before.
+Both the bands and the frost are drawn a step quieter than the photographs,
+so they sit behind the window. They are not the GRUB menu files in
+recipes/grub/memdisk.tar. Norrsticka may ship the composite inside Norrdisk.exe.
