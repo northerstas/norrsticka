@@ -88,7 +88,7 @@ export PATH="/sbin:/usr/sbin:$PATH"
 # Inga främmande verktyg och ingen fallback. exFAT formateras med
 # medföljande tool/mkfs.exfat (eget musl-bygge av exfatprogs 1.2.9, sha-pinnad nedan), annars avbrott.
 #  ingen fallback till distributionens mkfs.exfat (versionssträng är ingen verifiering).
-TOOL_MKFS_EXFAT_SHA256="a40481b9907ce26f5d50a83ff53a1fe8e3b0e39173303ac22ec2272f35427c7a"
+TOOL_MKFS_EXFAT_SHA256="5f69123a1500cf96ea1ac2e0db8b0ecff15c9de2a69d11f557b6e07cdc196c37"
 TOOL_ALLOWED="mkfs.exfat"
 MKEXFATFS=""
 if [[ -f "$SCRIPT_DIR/tool/mkfs.exfat" ]] && [[ "$(sha256sum "$SCRIPT_DIR/tool/mkfs.exfat" | awk '{print $1}')" == "$TOOL_MKFS_EXFAT_SHA256" ]]; then
@@ -278,7 +278,7 @@ PY
 }
 mkfs_parts() {
   local p1="$1"
-  [[ -n "$MKEXFATFS" ]] || die "$(L 'ingen godkänd mkfs.exfat (tool/mkfs.exfat med pinnad sha a40481b9)' 'no approved mkfs.exfat (tool/mkfs.exfat with pinned sha a40481b9)')"
+  [[ -n "$MKEXFATFS" ]] || die "$(L 'ingen godkänd mkfs.exfat (tool/mkfs.exfat med pinnad sha 5f69123a)' 'no approved mkfs.exfat (tool/mkfs.exfat with pinned sha 5f69123a)')"
   info "mkfs P1 exFAT $P1_LABEL $(L på on) $p1 $(L med via) $MKEXFATFS"
   info "$("$MKEXFATFS" -V 2>&1 | head -1)"
   "$MKEXFATFS" -L "$P1_LABEL" "$p1"
@@ -364,7 +364,7 @@ do_install() {
 
   verify_payload
   # exFAT-verktyget måste vara godkänt INNAN något skrivs
-  [[ -n "$MKEXFATFS" ]] || die "$(L 'ingen godkänd mkfs.exfat (tool/mkfs.exfat med pinnad sha a40481b9) – inget skrivet' 'no approved mkfs.exfat (tool/mkfs.exfat with pinned sha a40481b9) – nothing written')"
+  [[ -n "$MKEXFATFS" ]] || die "$(L 'ingen godkänd mkfs.exfat (tool/mkfs.exfat med pinnad sha 5f69123a) – inget skrivet' 'no approved mkfs.exfat (tool/mkfs.exfat with pinned sha 5f69123a) – nothing written')"
 
   local p1 p2
   p1=$(part_name "$disk" 1)
