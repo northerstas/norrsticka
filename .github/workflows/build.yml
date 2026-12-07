@@ -1,6 +1,8 @@
 # Build Norrdisk.exe and Norrdisk.tar.xz.
 # Runs on pull requests and on pushed tags.
-# Does not sign anything, does not create tags, and does not publish a release.
+# Does not sign anything and does not create tags.
+# A pushed tag v* opens a draft release after the checksums job.
+# Pull requests do not open a release. A draft is not published.
 #
 # Norrdisk.exe: MSVC v143, Release|x64, from norrdisk/Norrdisk_src.tgz
 # plus norrdisk/aurora-ui.patch (window, language, version).
@@ -590,3 +592,128 @@ jobs:
             dist/Norrdisk.tar.xz
             dist/SHA256SUMS
           if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [checksums]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout tagged tree
+        uses: actions/checkout@v4
+
+      - name: Download programs
+        uses: actions/download-artifact@v4
+        with:
+          name: norrdisk
+          path: collected-release
+
+      - name: Pack source and write SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" != "push" ] || [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "draft release runs only on a pushed tag" >&2
+            exit 1
+          fi
+          tag="${GITHUB_REF#refs/tags/}"
+          case "$tag" in
+            v*) ;;
+            *) echo "refused tag: $tag" >&2; exit 1 ;;
+          esac
+          case "$tag" in
+            *[!A-Za-z0-9._-]*) echo "refused tag: $tag" >&2; exit 1 ;;
+          esac
+
+          exe="$(find collected-release -type f -name Norrdisk.exe -print -quit)"
+          pkg="$(find collected-release -type f -name Norrdisk.tar.xz -print -quit)"
+          if [ -z "$exe" ] || [ -z "$pkg" ]; then
+            echo "built programs were not in the artifact" >&2
+            find collected-release -type f -print >&2
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$exe" dist/Norrdisk.exe
+          cp "$pkg" dist/Norrdisk.tar.xz
+
+          src="norrsticka-${tag}-src.tar.xz"
+          git archive --format=tar HEAD | xz -c -T1 > "dist/${src}"
+          (
+            cd dist
+            sha256sum Norrdisk.exe Norrdisk.tar.xz "$src" > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+          echo "draft files:"
+          cat dist/SHA256SUMS
+
+      - name: Open draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" != "push" ] || [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "draft release runs only on a pushed tag" >&2
+            exit 1
+          fi
+          tag="${GITHUB_REF#refs/tags/}"
+          case "$tag" in
+            v*) ;;
+            *) echo "refused tag: $tag" >&2; exit 1 ;;
+          esac
+          src="norrsticka-${tag}-src.tar.xz"
+          notes="${RUNNER_TEMP}/release-notes.md"
+          cat > "$notes" << 'EOF'
+          Norrsticka v1.0.0
+
+          This release replaces r21 and switches Norrsticka to semantic versioning. The Windows program and the Linux package are built from this tagged source by GitHub Actions. The version shown in the program is 1.0.0.
+
+          Windows
+
+          The main window uses a dark theme. A frost photograph sits in the lower left of the dark plate and fades out across it, with no hard edge. Dialogs use that same background.
+
+          Status text and the percent have their own places. The status text stays on the left. The percent is drawn, right-aligned, inside the progress bar.
+
+          Partition settings show the current choice: exFAT is selected, and aligning partitions to 4 KB is checked. Leaving free space turns on the size field and the drive list beside it.
+
+          The signed boot files are the same files as in r21. This release does not add a new signature.
+
+          Linux
+
+          Unpack Norrdisk.tar.xz and run the Norrdisk launcher. It is a single file and can be started from any directory.
+
+          Testing
+
+          The Windows program was tested by the author, who reported that it looks right and that it works.
+
+          This release does not claim a completed install or a completed USB write. Installation and update were not run, and no stick was written.
+
+          Files
+
+          - Norrdisk.exe
+          - Norrdisk.tar.xz
+          - SHA256SUMS
+          - norrsticka-v1.0.0-src.tar.xz
+
+          Verify the downloads with sha256sum -c SHA256SUMS. The sums file is produced by the build and will list these files.
+
+          License
+
+          Norrsticka is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later). See COPYING. Copyright and third-party notices are in NOTICE.
+
+          Corresponding source is this repository at the v1.0.0 tag, and the attached source archive norrsticka-v1.0.0-src.tar.xz.
+          EOF
+          # The heredoc above is indented with the workflow script. Strip that
+          # indent so the draft body matches the release text.
+          sed -i 's/^          //' "$notes"
+          gh release create "$tag" \
+            --draft \
+            --title "Norrsticka v1.0.0" \
+            --notes-file "$notes" \
+            "dist/Norrdisk.exe" \
+            "dist/Norrdisk.tar.xz" \
+            "dist/SHA256SUMS" \
+            "dist/${src}"
