@@ -229,10 +229,10 @@ index 0000000..7fd6c21
 +#endif
 diff --git a/Norrdisk/NorrTheme.c b/Norrdisk/NorrTheme.c
 new file mode 100644
-index 0000000..628a61c
+index 0000000..f9759a7
 --- /dev/null
 +++ b/Norrdisk/NorrTheme.c
-@@ -0,0 +1,1838 @@
+@@ -0,0 +1,1926 @@
 +/*
 + * NorrTheme.c
 + *
@@ -648,6 +648,59 @@ index 0000000..628a61c
 +    FillRound(hdc, Rc, RGB(18, 36, 42), COL_LINE, 10);
 +}
 +
++static void PaintGroupFrames(HWND hwnd, HDC hdc)
++{
++    static const int kIds[] = {
++        IDC_NORR_PART_FS, IDC_STATIC_PRESERVER_SPACE, IDC_STATIC_ALIGN_4KB,
++        IDC_STATIC_XX, IDC_STATIC_X4
++    };
++    int i;
++
++    for (i = 0; i < (int)(sizeof(kIds) / sizeof(kIds[0])); i++)
++    {
++        RECT rc;
++        RECT tr;
++        WCHAR title[256];
++        HWND child;
++        HFONT old;
++        HPEN pen;
++        HGDIOBJ oldPen;
++        HGDIOBJ oldBr;
++        int n;
++        int field;
++
++        if (!ChildRect(hwnd, kIds[i], &rc))
++        {
++            continue;
++        }
++        field = (kIds[i] == IDC_STATIC_XX || kIds[i] == IDC_STATIC_X4);
++        pen = CreatePen(PS_SOLID, 1, COL_LINE);
++        oldPen = SelectObject(hdc, pen);
++        oldBr = SelectObject(hdc, GetStockObject(HOLLOW_BRUSH));
++        RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, field ? 8 : 14, field ? 8 : 14);
++        SelectObject(hdc, oldPen);
++        SelectObject(hdc, oldBr);
++        DeleteObject(pen);
++        child = GetDlgItem(hwnd, kIds[i]);
++        n = child ? GetWindowTextW(child, title, 256) : 0;
++        if (n > 0)
++        {
++            tr = rc;
++            tr.left += 10;
++            tr.right -= 8;
++            tr.bottom = tr.top + 16;
++            old = (HFONT)SelectObject(hdc, g_fontUi ? g_fontUi : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
++            SetBkMode(hdc, TRANSPARENT);
++            SetTextColor(hdc, COL_TEXT);
++            DrawTextW(hdc, title, n, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
++            if (old)
++            {
++                SelectObject(hdc, old);
++            }
++        }
++    }
++}
++
 +static void PaintBackground(HWND hwnd, HDC hdc)
 +{
 +    RECT rc;
@@ -688,6 +741,7 @@ index 0000000..628a61c
 +            }
 +        }
 +    }
++    PaintGroupFrames(hwnd, hdc);
 +}
 +
 +static BOOL IsOnCard(int id)
@@ -920,7 +974,26 @@ index 0000000..628a61c
 +    RECT textRc;
 +    COLORREF ink;
 +
-+    FillRect(di->hDC, &rc, g_brCard ? g_brCard : (HBRUSH)GetStockObject(BLACK_BRUSH));
++    {
++        HWND parent = GetParent(di->hwndItem);
++        RECT wr;
++        POINT pt;
++        HDC pdc;
++        int bw = rc.right - rc.left;
++        int bh = rc.bottom - rc.top;
++        if (parent && GetWindowRect(di->hwndItem, &wr))
++        {
++            pt.x = wr.left;
++            pt.y = wr.top;
++            ScreenToClient(parent, &pt);
++            pdc = GetDC(parent);
++            if (pdc)
++            {
++                BitBlt(di->hDC, 0, 0, bw, bh, pdc, pt.x, pt.y, SRCCOPY);
++                ReleaseDC(parent, pdc);
++            }
++        }
++    }
 +    checked = (int)SendMessageW(di->hwndItem, BM_GETCHECK, 0, 0) == BST_CHECKED;
 +    radio = (int)di->CtlID >= IDC_RADIO1 && (int)di->CtlID <= IDC_RADIO4;
 +    if ((int)di->CtlID == IDC_RADIO4)
@@ -1039,8 +1112,14 @@ index 0000000..628a61c
 +    if (di->itemState & ODS_FOCUS)
 +    {
 +        RECT focus = di->rcItem;
-+        InflateRect(&focus, -4, -4);
-+        DrawFocusRect(di->hDC, &focus);
++        HPEN ring = CreatePen(PS_SOLID, 1, COL_AURORA);
++        HGDIOBJ oldPen = SelectObject(di->hDC, ring);
++        HGDIOBJ oldBr = SelectObject(di->hDC, GetStockObject(HOLLOW_BRUSH));
++        InflateRect(&focus, -3, -3);
++        RoundRect(di->hDC, focus.left, focus.top, focus.right, focus.bottom, 8, 8);
++        SelectObject(di->hDC, oldPen);
++        SelectObject(di->hDC, oldBr);
++        DeleteObject(ring);
 +    }
 +}
 +
@@ -1429,7 +1508,9 @@ index 0000000..628a61c
 +        type = style & BS_TYPEMASK;
 +        if (type == BS_GROUPBOX)
 +        {
-+            HookWnd(child, GroupProc);
++            /* Hidden so the frame cannot paint over the radios and lists.
++             * The parent draws the rounded stroke instead. */
++            ShowWindow(child, SW_HIDE);
 +        }
 +        else if (type == BS_AUTOCHECKBOX || type == BS_CHECKBOX || type == BS_3STATE
 +            || type == BS_AUTO3STATE)
@@ -1994,6 +2075,13 @@ index 0000000..628a61c
 +        hdc = (HDC)wp;
 +        child = (HWND)lp;
 +        id = GetDlgCtrlID(child);
++        if (msg == WM_CTLCOLORSTATIC && !GetDlgItem(hwnd, IDC_STATIC_BRAND))
++        {
++            SetBkMode(hdc, TRANSPARENT);
++            SetTextColor(hdc, TextColorFor(id));
++            *result = (INT_PTR)GetStockObject(HOLLOW_BRUSH);
++            return TRUE;
++        }
 +        if (msg == WM_CTLCOLORSTATIC &&
 +            (id == IDC_STATIC_BRAND || id == IDC_STATIC_EDITION ||
 +             id == IDC_STATIC_DEV || id == IDC_STATIC_STATUS ||
@@ -2611,7 +2699,7 @@ index 6fc30af..624ec8b 100644
  
  const CHAR* ParseNorrVersionFromString(CHAR *Buf)
 diff --git a/Norrdisk/WinDialog.c b/Norrdisk/WinDialog.c
-index 31c861e..13fed33 100644
+index 31c861e..022e216 100644
 --- a/Norrdisk/WinDialog.c
 +++ b/Norrdisk/WinDialog.c
 @@ -25,6 +25,9 @@
@@ -3358,8 +3446,8 @@ index 31c861e..13fed33 100644
 +                RECT rc;
 +                NorrThemeStyleMenu(hWnd);
 +                GetWindowRect(hWnd, &rc);
-+                TrackPopupMenu(g_LangMenu, TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON,
-+                    rc.right - 24, rc.top + 48, 0, hWnd, NULL);
++                TrackPopupMenu(g_LangMenu, TPM_CENTERALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON,
++                    (rc.left + rc.right) / 2, rc.top + 80, 0, hWnd, NULL);
 +            }
 +            else if (wParam == 8 && g_OptMenu)
 +            {
@@ -3369,8 +3457,8 @@ index 31c861e..13fed33 100644
 +                {
 +                    NorrThemeStyleMenu(hWnd);
 +                    GetWindowRect(hWnd, &rc);
-+                    TrackPopupMenu(sub, TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON,
-+                        rc.right - 24, rc.top + 48, 0, hWnd, NULL);
++                    TrackPopupMenu(sub, TPM_CENTERALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON,
++                        (rc.left + rc.right) / 2, rc.top + 120, 0, hWnd, NULL);
 +                }
              }
 +            return TRUE;
