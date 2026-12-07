@@ -1,6 +1,6 @@
 # Norrsticka r21 – källa per skeppad binär i Linux-paketet (uppströmsnamn + sha256).
 # skeppad_sökväg	sha256	licens	källor (uppströmsnamn sha256)	anmärkning
-payload/norr.disk.img.xz	6432379f29aee15d4abbdd7df68dc3f9f1f0bb4c9fd0c7b7bbf2984fb8f1eddf	blandad (P2-medlemmar nedan)	P2-image, rå 71758c1a42fd3141b91071fd6b7907f2a4b8617c87e80b48b7ca648790abbd2e	samma fil som Windows-paketets norr/norr.disk.img.xz
+payload/norr.disk.img.xz	3df4457d4a3fb4ab6d48b710871b26e4a4007d9cf123df1f588e1b564ee61931	blandad (P2-medlemmar nedan)	P2-image, rå 760657280e8f1d3693191c09e2883a2d38d358cb42121ff7355e02d0f2a997f4	samma fil som Windows-paketets norr/norr.disk.img.xz; endast osignerad grub/grub.cfg (NORR_VERSION 1.0.0) skiljer mot foregaende pin
 tool/mkfs.exfat	5f69123a1500cf96ea1ac2e0db8b0ecff15c9de2a69d11f557b6e07cdc196c37	GPL-2.0-only	exfatprogs_1.2.9.orig.tar.xz d9a42197c6ff9e6a8e923789413008e317415cf7a4ab85c486c5ffcaf49ca175; exfatprogs_1.2.9-1+deb13u1.debian.tar.xz ad75dfb061804fabe98e7b32cb83d9985a606ab5c5c308939ffc5028316e2c19; musl-1.2.6.tar.gz d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a (MIT)	statiskt musl-bygge, recept recipes/norrdisk-linux/build_mkfs_exfat.sh
 P2:norr/norr_x86.cpio	05e445d499e6cc3868cfbff73bb4b695dab40036769e48d84054acea001fa618	blandad (medlemmar nedan)	se raderna norr_x86.cpio!*	-
 norr_x86.cpio!tool/norrtool/00/norrtool_64	-	GPL-3.0-or-later	Norrsticka NorrTool (källarkivet: delmängd + patches/norrtool, recept recipes/norrtool); musl-1.2.6.tar.gz d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a	-
