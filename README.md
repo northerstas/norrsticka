@@ -1,69 +1,67 @@
 # Norrsticka
 
-Norrsticka gor ett USB-minne bootbart med plats for sa manga ISO-bilder stickan rymmer. Kopiera ISO-filerna till Norrsticka-partitionen pa minnet och valj vilken du vill starta i menyn.
+Norrsticka gör ett USB-minne bootbart med plats för så många ISO-bilder stickan rymmer. Kopiera ISO-filerna till Norrsticka-partitionen på minnet och välj vilken du vill starta i menyn.
 
-Aktuell version ar v1.0.0. Fran den har versionen anvands semantisk versionsnumrering.
+Aktuell version är v1.0.0. Från den här versionen används semantisk versionsnumrering.
 
-## Varfor Norrsticka finns
+## Varför Norrsticka finns
 
-Det fanns ett behov av att skapa en tillforlitlig och saker bootbar USB-losning. En losning som innebar 100% oppen kallkod.
+Det fanns ett behov av att skapa en tillförlitlig och säker bootbar USB-lösning. En lösning som innebar 100% öppen källkod.
 
-- **100% oppen kallkod.** Allt pa stickan och i installationsverktygen kan byggas om fran kallkodsarkivet. **Inga dolda binarer**.
-- **Secure Boot respekteras.** Startfilerna ar signerade med mitt eget certifikat, som du sjalv valjer att lita pa. Osignerade ISO-filer stoppas med en varning och startar bara om du sjalv stanger av Secure Boot.
-- **Inga andringar i ISO-filerna eller pa datorns disk.** Det som startar ar exakt den fil du forvantar dig.
+- **100% öppen källkod.** Allt på stickan och i installationsverktygen kan byggas om från källkodsarkivet. **Inga dolda binärer**.
+- **Secure Boot respekteras.** Startfilerna är signerade med mitt eget certifikat, som du själv väljer att lita på. Osignerade ISO-filer stoppas med en varning och startar bara om du själv stänger av Secure Boot.
+- **Inga ändringar i ISO-filerna eller på datorns disk.** Det som startar är exakt den fil du förväntar dig.
 - **Utvecklat i Sverige.**
 
-## Valda begransningar
+## Valda begränsningar
 
-- **Inget stod for Legacy BIOS**
-- **Inget stod for persistence**
-- **Inget stod for plugins**
-- **Inget stod for andra arkitekturer an x86_64**
-- **Inga natverksfunktioner**
+- **Inget stöd för Legacy BIOS**
+- **Inget stöd för persistence**
+- **Inget stöd för plugins**
+- **Inget stöd för andra arkitekturer än x86_64**
+- **Inga nätverksfunktioner**
 
-Dessa begransningar ar beslutade for att upprathalla sakerhet och minimera averkan pa sticka och dator.
+Dessa begränsningar är beslutade för att upprätthålla säkerhet och minimera åverkan på sticka och dator.
 
 ## Status
 
-Forfattaren har testat programmet. `Norrdisk.exe` ar inte kodsignerad, sa Windows SmartScreen kan varna.
-
-Den har texten pastar inte att en installation har slutforts, och inte att ett USB-minne har skrivits. Stegen langre ner ar instruktioner. De ar inte en rapport om en utford skrivning.
+Författaren har testat programmet. `Norrdisk.exe` är inte kodsignerad, så Windows SmartScreen kan varna.
 
 ## Filer i v1.0.0
 
-Hamta filerna fran [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) eller fran [senaste utgavan](https://github.com/northerstas/norrsticka/releases/latest).
+Hämta filerna från [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) eller från [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
 
 - `Norrdisk.exe`
 - `Norrdisk.tar.xz`
 - `norrsticka-v1.0.0-src.tar.xz`
 - `SHA256SUMS`
 
-Lagg filerna i samma katalog och kontrollera nedladdningen med:
+Lägg filerna i samma katalog och kontrollera nedladdningen med:
 
 ```
 sha256sum -c SHA256SUMS
 ```
 
-## Foregaende utgava
+## Föregående utgåva
 
-Den foregaende utgavan hette r21. Stickor fran den utgavan, eller aldre, visas som `r21 eller aldre`.
+Den föregående utgåvan hette r21. Stickor från den utgåvan, eller äldre, visas som `r21 eller äldre`.
 
-## Kom igang
+## Kom igång
 
-1. Hamta `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.0-src.tar.xz` och `SHA256SUMS` fran [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) eller [senaste utgavan](https://github.com/northerstas/norrsticka/releases/latest).
-2. Lagg filerna i samma katalog och kor `sha256sum -c SHA256SUMS`.
-3. I Windows startar du `Norrdisk.exe`. Filen ar inte kodsignerad, sa SmartScreen kan varna.
-4. I Linux packar du upp `Norrdisk.tar.xz` och kor `sudo ./Norrdisk` (fristaende startfil; fungerar fran valfri katalog).
+1. Hämta `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.0-src.tar.xz` och `SHA256SUMS` från [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) eller [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
+2. Lägg filerna i samma katalog och kör `sha256sum -c SHA256SUMS`.
+3. I Windows startar du `Norrdisk.exe`. Filen är inte kodsignerad, så SmartScreen kan varna.
+4. I Linux packar du upp `Norrdisk.tar.xz` och kör `sudo ./Norrdisk` (fristående startfil; fungerar från valfri katalog).
 5. Kopiera dina ISO-filer till Norrsticka-partitionen.
-6. Starta datorn fran stickan. Med Secure Boot pa visas MokManager forsta gangen. Valj Enroll key from disk, sedan `norrsticka_sb.cer`, och kontrollera att det star CN=Norrsticka Secure Boot.
+6. Starta datorn från stickan. Med Secure Boot på visas MokManager första gången. Välj Enroll key from disk, sedan `norrsticka_sb.cer`, och kontrollera att det står CN=Norrsticka Secure Boot.
 
-## Bygg om fran kallkod
+## Bygg om från källkod
 
-Kallkodsarkivet ar `norrsticka-v1.0.0-src.tar.xz`. `SOURCE_ARCHIVE.tsv` listar filerna med SHA-256. Byggnoter finns i `NOTES.md`.
+Källkodsarkivet är `norrsticka-v1.0.0-src.tar.xz`. Se `NOTES.md` och `SOURCE_ARCHIVE.tsv` i källkodsarkivet. Där finns uppströmskällor, patchar och byggrecept, alla låsta med SHA-256.
 
 ## Licens
 
-Norrsticka ar fri programvara under GNU General Public License v3 (GPLv3), se `COPYING`. Upphovsrattsrader finns i `NOTICE`. Tux-ikonen ar gjord av Larry Ewing med The GIMP.
+Norrsticka är fri programvara under GNU General Public License v3 (GPLv3), se `COPYING`. Delar som kommer från andra projekt behåller sina egna licenser och upphovsrättsrader, se `NOTICE`. Tux-ikonen är gjord av Larry Ewing med The GIMP.
 
 ---
 
@@ -96,8 +94,6 @@ These limitations were chosen to maintain security and minimise the impact on th
 
 The author has tested the program. `Norrdisk.exe` is not code-signed, so Windows SmartScreen may warn.
 
-This text does not claim that an installation was completed, or that a USB stick was written. The steps further down are instructions. They are not a report of a completed write.
-
 ## Files in v1.0.0
 
 Download the files from [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) or from the [latest release](https://github.com/northerstas/norrsticka/releases/latest).
@@ -128,8 +124,8 @@ The previous release was called r21. Sticks from that release, or older, are sho
 
 ## Rebuild from source
 
-The source archive is `norrsticka-v1.0.0-src.tar.xz`. `SOURCE_ARCHIVE.tsv` lists the files with SHA-256. Build notes are in `NOTES.md`.
+The source archive is `norrsticka-v1.0.0-src.tar.xz`. See `NOTES.md` and `SOURCE_ARCHIVE.tsv` in the source archive. They list upstream sources, patches and build recipes, all pinned with SHA-256.
 
 ## License
 
-Norrsticka is free software under the GNU General Public License v3 (GPLv3), see `COPYING`. Copyright lines are in `NOTICE`. The Tux icon was made by Larry Ewing with The GIMP.
+Norrsticka is free software under the GNU General Public License v3 (GPLv3), see `COPYING`. Parts that come from other projects keep their own licenses and copyright lines, see `NOTICE`. The Tux icon was made by Larry Ewing with The GIMP.
