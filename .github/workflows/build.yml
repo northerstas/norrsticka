@@ -213,15 +213,132 @@ jobs:
             Write-Host "saved $path ${w}x${ht} samples=$n spread=$($max-$min)"
           }
 
-          Save-Window $hwnd (Join-Path $shotDir "norrdisk-sv.png")
+          # WM_NORR_SHOT = WM_APP + 44. It only changes labels or opens a dialog.
+          # 0x0111 is WM_COMMAND. None of these clicks Install (1005) or Update (1004).
+          $shotMsg = [IntPtr]0x802C
+          function Assert-Status([string]$expect) {
+            $got = Get-CtrlText $hwnd 1012
+            Write-Host "status [$got] expect [$expect]"
+            if ($got -ne $expect) { throw "status text mismatch: [$got] expected [$expect]" }
+            if ($got -match '%') { throw "percent is still inside the status text: [$got]" }
+          }
+          function Set-ShotState([int]$which, [int]$pct) {
+            [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]$which, [IntPtr]$pct)
+            Start-Sleep -Milliseconds 500
+          }
+          function Wait-Title([string]$title) {
+            for ($n = 0; $n -lt 30; $n++) {
+              $h = [NorrShot]::FindWindow($null, $title)
+              if ($h -ne [IntPtr]::Zero -and $h -ne $hwnd) { return $h }
+              Start-Sleep -Milliseconds 200
+            }
+            throw "dialog did not appear: $title"
+          }
+          function Close-Dialog([IntPtr]$h) {
+            # IDNO, IDCANCEL, yes-dialog cancel, partition cancel, then IDOK.
+            # Never IDYES (6), partition OK (1020) or yes-dialog OK (1038).
+            foreach ($id in @(7, 2, 1039, 1021, 1)) {
+              $b = [NorrShot]::GetDlgItem($h, $id)
+              if ($b -ne [IntPtr]::Zero) {
+                [void][NorrShot]::SendMessage($b, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+                return
+              }
+            }
+            [void][NorrShot]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+          }
+          function Shot-Dialog([string]$title, [string]$file) {
+            $h = Wait-Title $title
+            Start-Sleep -Milliseconds 300
+            Save-Window $h (Join-Path $shotDir $file)
+            Close-Dialog $h
+            Start-Sleep -Milliseconds 400
+          }
+          function Shot-Either([string[]]$titles, [string]$file) {
+            for ($n = 0; $n -lt 30; $n++) {
+              foreach ($title in $titles) {
+                $h = [NorrShot]::FindWindow($null, $title)
+                if ($h -ne [IntPtr]::Zero -and $h -ne $hwnd) {
+                  Start-Sleep -Milliseconds 300
+                  Save-Window $h (Join-Path $shotDir $file)
+                  Close-Dialog $h
+                  Start-Sleep -Milliseconds 400
+                  return
+                }
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            throw "dialog did not appear: $($titles -join ' / ')"
+          }
+          function Shot-Menu([scriptblock]$open, [string]$file) {
+            & $open
+            $popup = [IntPtr]::Zero
+            for ($n = 0; $n -lt 20; $n++) {
+              Start-Sleep -Milliseconds 200
+              $popup = [NorrShot]::FindWindow("#32768", $null)
+              if ($popup -ne [IntPtr]::Zero) { break }
+            }
+            if ($popup -eq [IntPtr]::Zero) { throw "menu did not open for $file" }
+            $winRc = New-Object NorrShot+RECT
+            $popRc = New-Object NorrShot+RECT
+            [void][NorrShot]::GetWindowRect($hwnd, [ref]$winRc)
+            [void][NorrShot]::GetWindowRect($popup, [ref]$popRc)
+            $left = [Math]::Min($winRc.L, $popRc.L)
+            $top = [Math]::Min($winRc.T, $popRc.T)
+            $right = [Math]::Max($winRc.R, $popRc.R)
+            $bottom = [Math]::Max($winRc.B, $popRc.B)
+            $mw = $right - $left
+            $mh = $bottom - $top
+            $mbmp = New-Object System.Drawing.Bitmap $mw, $mh
+            $mg = [System.Drawing.Graphics]::FromImage($mbmp)
+            $mg.CopyFromScreen($left, $top, 0, 0, (New-Object System.Drawing.Size $mw, $mh))
+            $mg.Dispose()
+            $menuPath = Join-Path $shotDir $file
+            $mbmp.Save($menuPath, [System.Drawing.Imaging.ImageFormat]::Png)
+            $mbmp.Dispose()
+            Write-Host "saved $menuPath ${mw}x${mh}"
+            [void][NorrShot]::PostMessage($hwnd, 0x0100, [IntPtr]0x1B, [IntPtr]::Zero)
+            Start-Sleep -Milliseconds 300
+          }
+          function Shot-Language([string]$prefix, [string]$idle, [string]$work, [string]$done, [string]$err, [string]$partTitle, [string]$warnTitle) {
+            Set-ShotState 1 0
+            Assert-Status $idle
+            Save-Window $hwnd (Join-Path $shotDir "$prefix.png")
+            Set-ShotState 2 12
+            Assert-Status $work
+            Save-Window $hwnd (Join-Path $shotDir "$prefix-progress.png")
+            Set-ShotState 3 0
+            Assert-Status $done
+            Save-Window $hwnd (Join-Path $shotDir "$prefix-done.png")
+            Set-ShotState 4 0
+            Assert-Status $err
+            Save-Window $hwnd (Join-Path $shotDir "$prefix-error.png")
+            Set-ShotState 1 0
+            [void][NorrShot]::PostMessage($hwnd, 0x0111, [IntPtr]0xA001, [IntPtr]::Zero)
+            Shot-Dialog $partTitle "$prefix-part.png"
+            [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]5, [IntPtr]::Zero)
+            Shot-Dialog $warnTitle "$prefix-yes.png"
+            [void][NorrShot]::PostMessage($hwnd, 0x0111, [IntPtr]0xA002, [IntPtr]::Zero)
+            Shot-Dialog $warnTitle "$prefix-clear.png"
+            [void][NorrShot]::PostMessage($hwnd, 0x0111, [IntPtr]0xA008, [IntPtr]::Zero)
+            Shot-Either @($warnTitle, "Information") "$prefix-resize.png"
+            [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]6, [IntPtr]::Zero)
+            Shot-Dialog "Information" "$prefix-image.png"
+            Shot-Menu { [void][NorrShot]::PostMessage([NorrShot]::GetDlgItem($hwnd, 1062), 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) } "$prefix-menu.png"
+            Shot-Menu { [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]7, [IntPtr]::Zero) } "$prefix-language.png"
+            Shot-Menu { [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]8, [IntPtr]::Zero) } "$prefix-style.png"
+          }
+
+          $pagar = "Status: P" + [char]0x00E5 + "g" + [char]0x00E5 + "r"
+          $partSv = "Partitionsinst" + [char]0x00E4 + "llningar"
           $install = Get-CtrlText $hwnd 1005
           $update = Get-CtrlText $hwnd 1004
           Write-Host "sv buttons: [$install] [$update]"
           if ($install -ne "Installera" -or $update -ne "Uppdatera") {
             throw "Swedish labels missing: [$install] [$update]"
           }
+          Shot-Language "norrdisk-sv" "Status: Redo" $pagar "Status: Klar" "Status: Fel" $partSv "Varning"
 
-          # 0xB000 is the first language after alphabetic sort (English). 0x0111 is WM_COMMAND.
+          # 0xB000 is the first language after alphabetic sort (English).
           [void][NorrShot]::SendMessage($hwnd, 0x0111, [IntPtr]0xB000, [IntPtr]::Zero)
           Start-Sleep -Milliseconds 600
           $installEn = Get-CtrlText $hwnd 1005
@@ -235,38 +352,10 @@ jobs:
           if ($installEn -ne "Install" -or $updateEn -ne "Update") {
             throw "English labels did not appear"
           }
-          Save-Window $hwnd (Join-Path $shotDir "norrdisk-en.png")
-
-          # Open the gear menu. This is not Install or Update.
-          [void][NorrShot]::SetForegroundWindow($hwnd)
-          $gear = [NorrShot]::GetDlgItem($hwnd, 1062)
-          # Post, do not send: the menu loop blocks until the popup closes.
-          [void][NorrShot]::PostMessage($gear, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
-          Start-Sleep -Milliseconds 500
-          $popup = [NorrShot]::FindWindow("#32768", $null)
-          if ($popup -eq [IntPtr]::Zero) { throw "gear menu did not open" }
-          $winRc = New-Object NorrShot+RECT
-          $popRc = New-Object NorrShot+RECT
-          [void][NorrShot]::GetWindowRect($hwnd, [ref]$winRc)
-          [void][NorrShot]::GetWindowRect($popup, [ref]$popRc)
-          $left = [Math]::Min($winRc.L, $popRc.L)
-          $top = [Math]::Min($winRc.T, $popRc.T)
-          $right = [Math]::Max($winRc.R, $popRc.R)
-          $bottom = [Math]::Max($winRc.B, $popRc.B)
-          $mw = $right - $left
-          $mh = $bottom - $top
-          $mbmp = New-Object System.Drawing.Bitmap $mw, $mh
-          $mg = [System.Drawing.Graphics]::FromImage($mbmp)
-          $mg.CopyFromScreen($left, $top, 0, 0, (New-Object System.Drawing.Size $mw, $mh))
-          $mg.Dispose()
-          $menuPath = Join-Path $shotDir "norrdisk-menu.png"
-          $mbmp.Save($menuPath, [System.Drawing.Imaging.ImageFormat]::Png)
-          $mbmp.Dispose()
-          Write-Host "saved $menuPath ${mw}x${mh}"
-          [void][NorrShot]::PostMessage($hwnd, 0x0100, [IntPtr]0x1B, [IntPtr]::Zero)
+          Shot-Language "norrdisk-en" "Status: Ready" "Status: Working" "Status: Done" "Status: Error" "Partition settings" "Warning"
 
           [void][NorrShot]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
-          if (-not $proc.WaitForExit(20000)) {
+          if (-not $proc.WaitForExit(40000)) {
             throw "Norrdisk.exe did not close"
           }
           Write-Host "Norrdisk.exe exit $($proc.ExitCode)"
