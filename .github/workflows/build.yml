@@ -67,7 +67,11 @@ jobs:
             Convert-NorrTextFile (Join-Path $root "Res\$mf") $false
           }
           $patch = Join-Path $env:GITHUB_WORKSPACE "norrdisk\aurora-ui.patch"
-          git -C $src apply --whitespace=nowarn $patch
+          $patchLf = Join-Path $env:RUNNER_TEMP "aurora-ui.patch"
+          $patchText = [System.IO.File]::ReadAllText($patch).Replace("`r`n", "`n").Replace("`r", "`n")
+          $utf8 = New-Object System.Text.UTF8Encoding $false
+          [System.IO.File]::WriteAllText($patchLf, $patchText, $utf8)
+          git -C $src apply --whitespace=nowarn $patchLf
           if ($LASTEXITCODE -ne 0) { throw "git apply exit $LASTEXITCODE" }
 
           $proj = Join-Path $src "Norrdisk\Norrdisk.vcxproj"
