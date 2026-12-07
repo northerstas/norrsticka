@@ -4,7 +4,7 @@
 #
 # Norrdisk.exe: MSVC v143, Release|x64, from norrdisk/Norrdisk_src.tgz
 # plus norrdisk/aurora-ui.patch (window, language, version).
-# The project embeds Res/embedded/norr.disk.img.xz (sha256 6432379f...).
+# The project embeds Res/embedded/norr.disk.img.xz (sha256 3df4457d...).
 # That image is already in the archive. This workflow does not rebuild it
 # and does not sign the boot files inside it.
 #
@@ -280,7 +280,7 @@ jobs:
           mkdir -p "$payload_dir"
           tar -xzf norrdisk/Norrdisk_src.tgz -C "$payload_dir" Norrdisk/Res/embedded/norr.disk.img.xz
           payload="$payload_dir/Norrdisk/Res/embedded/norr.disk.img.xz"
-          echo "6432379f29aee15d4abbdd7df68dc3f9f1f0bb4c9fd0c7b7bbf2984fb8f1eddf  $payload" | sha256sum -c -
+          echo "3df4457d4a3fb4ab6d48b710871b26e4a4007d9cf123df1f588e1b564ee61931  $payload" | sha256sum -c -
           out="${RUNNER_TEMP}/norrdisk-pack"
           mkdir -p "$out"
           bash recipes/norrdisk-linux/pack_standalone.sh \
