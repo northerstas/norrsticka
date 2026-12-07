@@ -1,8 +1,8 @@
-Norrsticka r21 – Linux-installern (norrdisk_linux). Källkod för medföljande binärer (GPL-2.0 §3 / GPL-3.0 §6):
+Norrsticka v1.0.0 – Linux-installern (norrdisk_linux). Källkod för medföljande binärer (GPL-2.0 §3 / GPL-3.0 §6):
 
 Alla skeppade GPL-/copyleft-binärer (tool/mkfs.exfat, P2-imagen payload/norr.disk.img.xz och alla dess medlemmar inklusive norr_x86.cpio, GRUB,
 Norr-EFI, norrjump, norr.cpio) och deras motsvarande källkod, patchar och byggrecept listas per binär (sha256) i
-licenses/SOURCE_ARCHIVE.tsv. Källarkivet norrsticka-r21-src.tar.xz tillhandahålls tillsammans med releasen (sha256 c4b8b93bf5b8e44ac16f8883da977e71577f1c5bd0bd26895548136c160b4db7).
+licenses/SOURCE_ARCHIVE.tsv. Källarkivet norrsticka-v1.0.0-src.tar.xz tillhandahålls tillsammans med releasen (sha256 ebc6f76bb0d8ce2972fb124d400e26e71d721527954097f1e38686a197f8e916).
 
 Exempel, medföljande exFAT-verktyg:
   tool/mkfs.exfat  sha256 5f69123a1500cf96ea1ac2e0db8b0ecff15c9de2a69d11f557b6e07cdc196c37
@@ -19,6 +19,7 @@ Shim/MokManager (P2 EFI/BOOT, inuti P2-imagen):
   Källa (BSD-2-Clause-like, ingen GPL-skyldighet, medföljer ändå):
     shim-16.1-2.el9.src.rpm               244f90932602740116cb28645264491a26fc2049afc0b584b6154827a9dc396e
     shim-unsigned-x64-16.1-1.el9.src.rpm  37ceec38ad2e3d80f7ea62c5329b8270ce9a14045c487e3910c292a2f18291ac
+  De skeppas oförändrade och är inte byggda här. Ett eget bygge av shim blir osignerat och startar inte med Secure Boot på.
 
 Fristående startfil: recipes/norrdisk-linux/pack_standalone.sh bygger enfilaren Norrdisk (inbäddad tar.xz med Norrdisk.sh + payload + tool + licenses).
 

@@ -8,7 +8,7 @@ Aktuell version är v1.0.0. Från den här versionen används semantisk versions
 
 Det fanns ett behov av att skapa en tillförlitlig och säker bootbar USB-lösning. En lösning som innebar 100% öppen källkod.
 
-- **100% öppen källkod.** Allt på stickan och i installationsverktygen kan byggas om från källkodsarkivet. **Inga dolda binärer**.
+- **Inga dolda binärer.** Allt byggs från källkodsarkivet utom shim och MokManager, som kommer oförändrade från Rocky Linux 9, signerade av Microsoft; deras källkod finns med.
 - **Secure Boot respekteras.** Startfilerna är signerade med mitt eget certifikat, som du själv väljer att lita på. Osignerade ISO-filer stoppas med en varning och startar bara om du själv stänger av Secure Boot.
 - **Inga ändringar i ISO-filerna eller på datorns disk.** Det som startar är exakt den fil du förväntar dig.
 - **Utvecklat i Sverige.**
@@ -57,7 +57,7 @@ Den föregående utgåvan hette r21. Stickor från den utgåvan, eller äldre, v
 
 ## Bygg om från källkod
 
-Källkodsarkivet är `norrsticka-v1.0.0-src.tar.xz`. Se `NOTES.md` och `SOURCE_ARCHIVE.tsv` i källkodsarkivet. Där finns uppströmskällor, patchar och byggrecept, alla låsta med SHA-256.
+Källkodsarkivet är `norrsticka-v1.0.0-src.tar.xz`. Se `NOTES.md` och `SOURCE_ARCHIVE.tsv` i källkodsarkivet. Där finns uppströmskällor, patchar och byggrecept, alla låsta med SHA-256. Ett eget bygge av shim blir osignerat och startar inte med Secure Boot på.
 
 ## Licens
 
@@ -75,7 +75,7 @@ The current version is v1.0.0. From this version on, Norrsticka uses semantic ve
 
 There was a need for a reliable and secure bootable USB solution. A solution built on 100% open source.
 
-- **100% open source.** Everything on the stick and in the install tools can be rebuilt from the source archive. **No hidden binaries**.
+- **No hidden binaries.** Everything is built from the source archive except shim and MokManager, which come unchanged from Rocky Linux 9, signed by Microsoft; their source is included.
 - **Secure Boot is respected.** The boot files are signed with my own certificate, which you choose to trust yourself. Unsigned ISO files are stopped with a warning and only start if you turn off Secure Boot yourself.
 - **No changes to the ISO files or to the computer's disk.** What starts is exactly the file you expect.
 - **Developed in Sweden.**
@@ -124,7 +124,7 @@ The previous release was called r21. Sticks from that release, or older, are sho
 
 ## Rebuild from source
 
-The source archive is `norrsticka-v1.0.0-src.tar.xz`. See `NOTES.md` and `SOURCE_ARCHIVE.tsv` in the source archive. They list upstream sources, patches and build recipes, all pinned with SHA-256.
+The source archive is `norrsticka-v1.0.0-src.tar.xz`. See `NOTES.md` and `SOURCE_ARCHIVE.tsv` in the source archive. They list upstream sources, patches and build recipes, all pinned with SHA-256. A shim you build yourself is unsigned and will not start with Secure Boot on.
 
 ## License
 
