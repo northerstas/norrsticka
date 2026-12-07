@@ -232,7 +232,7 @@ new file mode 100644
 index 0000000..f9759a7
 --- /dev/null
 +++ b/Norrdisk/NorrTheme.c
-@@ -0,0 +1,1926 @@
+@@ -0,0 +1,2038 @@
 +/*
 + * NorrTheme.c
 + *
