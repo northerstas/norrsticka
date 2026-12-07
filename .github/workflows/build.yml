@@ -115,6 +115,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName System.Windows.Forms
           $cs = @(
             'using System;'
             'using System.Runtime.InteropServices;'
@@ -129,6 +130,10 @@ jobs:
             '  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);'
             '  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);'
             '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);'
+            '  public delegate bool EnumProc(IntPtr h, IntPtr l);'
+            '  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lp, IntPtr l);'
+            '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);'
+            '  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
             '  public struct RECT { public int L; public int T; public int R; public int B; }'
             '}'
           ) -join "`n"
@@ -139,12 +144,27 @@ jobs:
           New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
           $proc = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
           $hwnd = [IntPtr]::Zero
-          for ($i = 0; $i -lt 60; $i++) {
+          for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Milliseconds 500
-            $hwnd = [NorrShot]::FindWindow($null, "Norrdisk")
-            if ($hwnd -ne [IntPtr]::Zero) { break }
+            if ($proc.HasExited) {
+              throw "Norrdisk.exe exited early with code $($proc.ExitCode)"
+            }
+            $proc.Refresh()
+            $byTitle = [NorrShot]::FindWindow($null, "Norrdisk")
+            Write-Host ("try {0}: MainWindowTitle=[{1}] handle={2} byTitle={3}" -f $i, $proc.MainWindowTitle, $proc.MainWindowHandle, $byTitle)
+            if ($byTitle -ne [IntPtr]::Zero) { $hwnd = $byTitle; break }
+            if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { $hwnd = $proc.MainWindowHandle; break }
           }
-          if ($hwnd -eq [IntPtr]::Zero) { throw "main window did not appear" }
+          if ($hwnd -eq [IntPtr]::Zero) {
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $desk = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $gd = [System.Drawing.Graphics]::FromImage($desk)
+            $gd.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $gd.Dispose()
+            $desk.Save((Join-Path $shotDir "desktop.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $desk.Dispose()
+            throw "main window did not appear"
+          }
           # SW_RESTORE, then move on-screen without resizing. Do not click Install or Update.
           [NorrShot]::ShowWindow($hwnd, 9) | Out-Null
           [NorrShot]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 0, 0, 0x0001) | Out-Null
@@ -189,13 +209,13 @@ jobs:
             Write-Host "saved $path ${w}x${ht} samples=$n spread=$($max-$min)"
           }
 
+          Save-Window $hwnd (Join-Path $shotDir "norrdisk-sv.png")
           $install = Get-CtrlText $hwnd 1005
           $update = Get-CtrlText $hwnd 1004
           Write-Host "sv buttons: [$install] [$update]"
           if ($install -ne "Installera" -or $update -ne "Uppdatera") {
             throw "Swedish labels missing: [$install] [$update]"
           }
-          Save-Window $hwnd (Join-Path $shotDir "norrdisk-sv.png")
 
           # 0xB000 is the first language after alphabetic sort (English). 0x0111 is WM_COMMAND.
           [void][NorrShot]::SendMessage($hwnd, 0x0111, [IntPtr]0xB000, [IntPtr]::Zero)
@@ -220,6 +240,7 @@ jobs:
           Write-Host "Norrdisk.exe exit $($proc.ExitCode)"
 
       - name: Upload screenshots
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Norrdisk-screenshots
