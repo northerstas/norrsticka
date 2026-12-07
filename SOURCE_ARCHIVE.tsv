@@ -4,7 +4,7 @@ NOTES.md	ef120016dabaa8daf09e18cf0e797616ee5c0a72e603aeaf794b1afff3957849	Norrst
 NOTICE	5bb489fc8525f4eb08e629b857d4b8a85e51147d4dc7eb20cb73afcd196dd4d9	Norrsticka (upphov)	upphovs- och licensnotiser
 cert/norrsticka_sb.cer	4d4245e8b7a368715b1923c6be5814b3dab0834cde32765e7c1ad9793f58b023	Norrsticka (publikt certifikat, DER)	Secure Boot-certifikat CN=Norrsticka Secure Boot, O=Emil (för db/MOK-registrering)
 cert/norrsticka_sb.crt	756fbbce3e317c473dd972a281214d0c00890d5864f75c6166863b931436ae5a	Norrsticka (publikt certifikat, PEM)	samma certifikat i PEM
-norrdisk/Norrdisk_src.tgz	9d910599dd0b348df25a2e92381d3976cacd563674f19fd7bf6bbae271845f2d	Norrsticka (Windows-källa)	komplett Windows-källa för Norrdisk.exe (P2-pin 71758c1a)
+norrdisk/Norrdisk_src.tgz	f56b2be6bc512a0ed7fd4bea321c08088290a68e75e94c8d63a06acc9eabf5af	Norrsticka (Windows-källa)	komplett Windows-källa för Norrdisk.exe (P2-pin 71758c1a)
 norrsticka/REPACK_MAP.upstream-base.tsv	063096967ce6ebef496e4bc28ffde8107c8aae4814d0e2d695d3f7c0f62f26e1	Norrsticka	omdöpta/ändrade filer i delmängden: sökväg, original-sha256, ompackad sha256
 norrsticka/upstream-base-1.1.18-6116894a-subset.tar.xz	8d3fe44bded2ce0c92b570f25853052b425b0630d830ef472a51b209c86ec1bc	uppströmsbas 1.1.18 (commit 6116894a), delmängd, ompackad	original sha256 9e9bba499cf27d62da96462c2e44a40f3b8d0f05347914bc53fdae5894f70795; ompackad med omdöpta sökvägar, norr-namn och engelska kommentarer (se REPACK_MAP)
 patches/0014-busybox-mount-no-nfs-resolve.patch	35ca4875dca0960c199c7982fc221d9020a281652507ae75f7f3e13242b2bf0f	Norrsticka (patch)	patch som används av cpio_x86_inner.sh (kommentar utan uppströmsnamn)
