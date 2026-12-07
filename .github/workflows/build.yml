@@ -298,7 +298,7 @@ jobs:
             [void][NorrShot]::EnumWindows($cb, [IntPtr]::Zero)
             return $script:dialogHit
           }
-          function Shot-Either([string[]]$titles, [string]$file) {
+          function Shot-Either([string[]]$titles, [string]$file, [scriptblock]$beforeClose) {
             for ($n = 0; $n -lt 40; $n++) {
               $h = Find-Dialog $titles
               if ($h -ne [IntPtr]::Zero) {
@@ -307,6 +307,7 @@ jobs:
                 [void][NorrShot]::GetWindowText($h, $tb, $tb.Capacity)
                 Write-Host "dialog [$tb] -> $file"
                 Save-Window $h (Join-Path $shotDir $file)
+                if ($beforeClose) { & $beforeClose $h }
                 Close-Dialog $h
                 Start-Sleep -Milliseconds 400
                 return
@@ -320,6 +321,20 @@ jobs:
             Show-TopWindows
             throw "dialog did not appear: $($titles -join ' / ')"
           }
+          function Capture-Window([IntPtr]$h) {
+            $rect = New-Object NorrShot+RECT
+            if (-not [NorrShot]::GetWindowRect($h, [ref]$rect)) { throw "GetWindowRect failed" }
+            $w = $rect.R - $rect.L
+            $ht = $rect.B - $rect.T
+            $bmp = New-Object System.Drawing.Bitmap $w, $ht
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            $printed = [NorrShot]::PrintWindow($h, $hdc, 2)
+            $g.ReleaseHdc($hdc)
+            $g.Dispose()
+            if (-not $printed) { $bmp.Dispose(); return $null }
+            return @{ Bmp = $bmp; Rect = $rect; W = $w; H = $ht }
+          }
           function Shot-Menu([scriptblock]$open, [string]$file) {
             & $open
             $popup = [IntPtr]::Zero
@@ -329,10 +344,11 @@ jobs:
               if ($popup -ne [IntPtr]::Zero) { break }
             }
             if ($popup -eq [IntPtr]::Zero) { throw "menu did not open for $file" }
-            $winRc = New-Object NorrShot+RECT
-            $popRc = New-Object NorrShot+RECT
-            [void][NorrShot]::GetWindowRect($hwnd, [ref]$winRc)
-            [void][NorrShot]::GetWindowRect($popup, [ref]$popRc)
+            $win = Capture-Window $hwnd
+            $pop = Capture-Window $popup
+            if (-not $win) { throw "could not capture main window for $file" }
+            $winRc = $win.Rect
+            $popRc = $pop.Rect
             $left = [Math]::Min($winRc.L, $popRc.L)
             $top = [Math]::Min($winRc.T, $popRc.T)
             $right = [Math]::Max($winRc.R, $popRc.R)
@@ -341,8 +357,12 @@ jobs:
             $mh = $bottom - $top
             $mbmp = New-Object System.Drawing.Bitmap $mw, $mh
             $mg = [System.Drawing.Graphics]::FromImage($mbmp)
-            $mg.CopyFromScreen($left, $top, 0, 0, (New-Object System.Drawing.Size $mw, $mh))
+            $mg.Clear([System.Drawing.Color]::FromArgb(22, 25, 29))
+            $mg.DrawImage($win.Bmp, ($winRc.L - $left), ($winRc.T - $top))
+            if ($pop) { $mg.DrawImage($pop.Bmp, ($popRc.L - $left), ($popRc.T - $top)) }
             $mg.Dispose()
+            $win.Bmp.Dispose()
+            if ($pop) { $pop.Bmp.Dispose() }
             $menuPath = Join-Path $shotDir $file
             $mbmp.Save($menuPath, [System.Drawing.Imaging.ImageFormat]::Png)
             $mbmp.Dispose()
@@ -350,11 +370,47 @@ jobs:
             [void][NorrShot]::PostMessage($hwnd, 0x0100, [IntPtr]0x1B, [IntPtr]::Zero)
             Start-Sleep -Milliseconds 300
           }
+          function Ctrl-Top([int]$id) {
+            $child = [NorrShot]::GetDlgItem($hwnd, $id)
+            $rc = New-Object NorrShot+RECT
+            [void][NorrShot]::GetWindowRect($child, [ref]$rc)
+            return $rc.T
+          }
+          function Save-ControlCrop([string]$src, [int]$id, [string]$dest, [int]$pad, [int]$rightSlice) {
+            $child = [NorrShot]::GetDlgItem($hwnd, $id)
+            $winRc = New-Object NorrShot+RECT
+            $ctlRc = New-Object NorrShot+RECT
+            [void][NorrShot]::GetWindowRect($hwnd, [ref]$winRc)
+            [void][NorrShot]::GetWindowRect($child, [ref]$ctlRc)
+            $bmp = [System.Drawing.Bitmap]::FromFile($src)
+            if ($rightSlice -gt 0) {
+              $x = [Math]::Max(0, ($ctlRc.R - $winRc.L) - $rightSlice - $pad)
+              $w = [Math]::Min($bmp.Width - $x, $rightSlice + (2 * $pad))
+            } else {
+              $x = [Math]::Max(0, ($ctlRc.L - $winRc.L) - $pad)
+              $w = [Math]::Min($bmp.Width - $x, ($ctlRc.R - $ctlRc.L) + (2 * $pad))
+            }
+            $y = [Math]::Max(0, ($ctlRc.T - $winRc.T) - $pad)
+            $h = [Math]::Min($bmp.Height - $y, ($ctlRc.B - $ctlRc.T) + (2 * $pad))
+            $crop = $bmp.Clone((New-Object System.Drawing.Rectangle $x, $y, $w, $h), $bmp.PixelFormat)
+            $crop.Save($dest, [System.Drawing.Imaging.ImageFormat]::Png)
+            $crop.Dispose()
+            $bmp.Dispose()
+            Write-Host "saved crop $dest ${w}x${h}"
+          }
           function Shot-Language([string]$prefix, [string]$idle, [string]$work, [string]$done, [string]$err, [string]$partTitle, [string]$warnTitle) {
             Set-ShotState 1 0
             Assert-Status $idle
-            Save-Window $hwnd (Join-Path $shotDir "$prefix.png")
+            $updateTop = Ctrl-Top 1004
+            $idlePath = Join-Path $shotDir "$prefix.png"
+            Save-Window $hwnd $idlePath
+            Save-ControlCrop $idlePath 1001 (Join-Path $shotDir "$prefix-arrow.png") 8 110
+            Save-ControlCrop $idlePath 1004 (Join-Path $shotDir "$prefix-update.png") 6 0
             Set-ShotState 2 12
+            $updateTopNow = Ctrl-Top 1004
+            if ([Math]::Abs($updateTopNow - $updateTop) -gt 2) {
+              throw "Update button moved from y=$updateTop to y=$updateTopNow"
+            }
             Assert-Status $work
             Save-Window $hwnd (Join-Path $shotDir "$prefix-progress.png")
             Set-ShotState 3 0
@@ -365,7 +421,13 @@ jobs:
             Save-Window $hwnd (Join-Path $shotDir "$prefix-error.png")
             Set-ShotState 1 0
             [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]9, [IntPtr]::Zero)
-            Shot-Either @($partTitle, "Configuration") "$prefix-part.png"
+            Shot-Either @($partTitle, "Configuration") "$prefix-part.png" {
+              param($dlg)
+              $box = [NorrShot]::GetDlgItem($dlg, 1018)
+              [void][NorrShot]::PostMessage($dlg, 0x0111, [IntPtr]1018, $box)
+              Start-Sleep -Milliseconds 500
+              Save-Window $dlg (Join-Path $shotDir "$prefix-part-space.png")
+            }
             [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]5, [IntPtr]::Zero)
             Shot-Dialog $warnTitle "$prefix-yes.png"
             [void][NorrShot]::PostMessage($hwnd, 0x0111, [IntPtr]0xA002, [IntPtr]::Zero)
