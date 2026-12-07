@@ -1791,7 +1791,7 @@ index 6fc30af..624ec8b 100644
  
  const CHAR* ParseNorrVersionFromString(CHAR *Buf)
 diff --git a/Norrdisk/WinDialog.c b/Norrdisk/WinDialog.c
-index 31c861e..f2453ee 100644
+index 31c861e..e835bb5 100644
 --- a/Norrdisk/WinDialog.c
 +++ b/Norrdisk/WinDialog.c
 @@ -25,6 +25,9 @@
@@ -2068,7 +2068,7 @@ index 31c861e..f2453ee 100644
      ShowWindow(g_LocalIconSecureHwnd, SW_HIDE);
      ShowWindow(g_DiskIconSecureHwnd, SW_HIDE);
  
-@@ -947,20 +1031,20 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -947,20 +1031,26 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
      SendMessage(g_ProgressBarHwnd, PBM_SETRANGE, (WPARAM)0, (LPARAM)(MAKELPARAM(0, PT_FINISH)));
      PROGRESS_BAR_SET_POS(PT_START);
  
@@ -2077,18 +2077,23 @@ index 31c861e..f2453ee 100644
 +	SetMenu(hWnd, NULL);
 +	g_OptMenu = GetSubMenu(g_NorrMainMenu, 0);
 +	g_LangMenu = GetSubMenu(g_NorrMainMenu, 1);
-+	if (g_OptMenu && g_LangMenu)
-+	{
-+		RemoveMenu(g_NorrMainMenu, 1, MF_BYPOSITION);
-+		AppendMenuW(g_OptMenu, MF_STRING | MF_POPUP, (UINT_PTR)g_LangMenu, L"Spr\u00e5k / Language");
-+	}
 +	NorrThemeUseMenu(g_OptMenu);
  
      LanguageInit();
  
 -    sprintf_s(WinText, sizeof(WinText), "Norrdisk  %s  (Norrsticka)", current_arch_string());
 -    SetWindowTextA(hWnd, WinText);
--
++	/* Language items are filled while the submenu is still at top-menu index 1.
++	 * Move it onto the options menu afterwards so those positions stay put.
++	 */
++	if (g_OptMenu && g_LangMenu)
++	{
++		RemoveMenu(g_NorrMainMenu, 1, MF_BYPOSITION);
++		AppendMenuW(g_OptMenu, MF_STRING | MF_POPUP, (UINT_PTR)g_LangMenu, L"Spr\u00e5k / Language");
++		NorrFixLanguageMenuTitle(g_NorrMainMenu);
++		NorrThemeStyleMenu(hWnd);
++	}
+ 
 -    // Set static text & font 
 -    hStaticFont = CreateFont(26, 0, 0, 0, FW_BOLD, FALSE, FALSE, 0,
 -        ANSI_CHARSET, OUT_DEFAULT_PRECIS,
@@ -2100,7 +2105,7 @@ index 31c861e..f2453ee 100644
  
  #if 0
  	hStyleFont = CreateFont(16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, 0,
-@@ -978,46 +1062,13 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -978,46 +1068,13 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
  
      SetFocus(g_ProgressBarHwnd);
  
@@ -2151,7 +2156,7 @@ index 31c861e..f2453ee 100644
      GetWindowRect(hWnd, &m_WindowRect);
      m_MinWidth = m_WindowRect.right - m_WindowRect.left;
      m_MinHeight = m_WindowRect.bottom - m_WindowRect.top;
-@@ -1822,7 +1873,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -1822,7 +1879,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
  {
  	WORD CtrlID;
      HMENU SubMenu;
@@ -2160,7 +2165,7 @@ index 31c861e..f2453ee 100644
  
  	CtrlID = LOWORD(wParam);
  
-@@ -1832,7 +1883,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -1832,7 +1889,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
  
  		if (g_SecureBoot)
  		{
@@ -2169,7 +2174,7 @@ index 31c861e..f2453ee 100644
  			CheckMenuItem(hMenu, 0, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
  		}
  		else
-@@ -1910,6 +1961,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -1910,6 +1967,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
  	{
  		UpdateItemString(CtrlID - NORR_MENU_LANGUAGE_BEGIN);
  	}
@@ -2177,7 +2182,7 @@ index 31c861e..f2453ee 100644
  }
  
  int ExpandDlg(HWND hParent, UINT uiID, int WidthDelta)
-@@ -1967,6 +2019,12 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+@@ -1967,6 +2025,12 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
  {
      WORD NotifyCode;
      WORD CtrlID;
@@ -2190,7 +2195,7 @@ index 31c861e..f2453ee 100644
  
      switch (Message)
      {
-@@ -2058,6 +2116,19 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+@@ -2058,6 +2122,19 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
              {
                  OnRefreshBtnClick(hWnd);
              }
@@ -2210,7 +2215,7 @@ index 31c861e..f2453ee 100644
  
  			if (lParam == 0 && NotifyCode == 0)
  			{
-@@ -2071,35 +2142,6 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+@@ -2071,35 +2148,6 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
              InitDialog(hWnd, wParam, lParam);
              break;
          }
@@ -2246,7 +2251,7 @@ index 31c861e..f2453ee 100644
          case WM_CLOSE:
          {
              if (g_ThreadHandle)
-@@ -2316,6 +2358,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2316,6 +2364,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
      }
  
      DllProtect();
