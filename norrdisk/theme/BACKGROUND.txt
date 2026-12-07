@@ -1,11 +1,9 @@
 Window background for Norrdisk.
 
-norr_window_bg.jpg is built from two photographs supplied by Emil Nordlund:
-- the green northern-lights bands only, taken from his aurora photograph
-  (the lake, trees, mountains and grey haze are left out)
-- the frost plate, kept as the icy speckles
-
-The bands sit on Norrsticka dark (#16191d), in the same place as before.
-Both the bands and the frost are drawn a step quieter than the photographs,
-so they sit behind the window. They are not the GRUB menu files in
-recipes/grub/memdisk.tar. Norrsticka may ship the composite inside Norrdisk.exe.
+norr_window_bg.jpg keeps the frost from the photograph Emil Nordlund
+supplied, and only in the lower-left corner. It sits on Norrsticka dark
+(#16191d) and fades out across the rest of the plate. There is no hard
+edge and no green northern-lights band. The same picture is the
+background of the main window and the dialogs. It is not a menu file
+in recipes/grub/memdisk.tar. Norrsticka may ship this picture inside
+Norrdisk.exe.
