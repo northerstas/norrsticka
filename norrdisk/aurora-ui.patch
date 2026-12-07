@@ -229,10 +229,10 @@ index 0000000..7fd6c21
 +#endif
 diff --git a/Norrdisk/NorrTheme.c b/Norrdisk/NorrTheme.c
 new file mode 100644
-index 0000000..17eeec2
+index 0000000..628a61c
 --- /dev/null
 +++ b/Norrdisk/NorrTheme.c
-@@ -0,0 +1,1834 @@
+@@ -0,0 +1,1838 @@
 +/*
 + * NorrTheme.c
 + *
@@ -1265,23 +1265,27 @@ index 0000000..17eeec2
 +        int n;
 +
 +        GetClientRect(hwnd, &rc);
-+        if (id == IDC_STATIC_XX || id == IDC_STATIC_X4)
++        /* Stroke only. A filled frame covers the radios and lists, which are siblings. */
++        if (id != IDC_STATIC_XX && id != IDC_STATIC_X4)
 +        {
-+            FillRect(hdc, &rc, g_brCard ? g_brCard : g_brBg);
-+        }
-+        else
-+        {
-+            FillRound(hdc, rc, COL_CARD, COL_LINE, 16);
++            HPEN frame = CreatePen(PS_SOLID, 1, COL_LINE);
++            HGDIOBJ oldPen = SelectObject(hdc, frame);
++            HGDIOBJ oldBr = SelectObject(hdc, GetStockObject(HOLLOW_BRUSH));
++            RoundRect(hdc, rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1, 16, 16);
++            SelectObject(hdc, oldPen);
++            SelectObject(hdc, oldBr);
++            DeleteObject(frame);
 +            n = GetWindowTextW(hwnd, title, 256);
 +            if (n > 0)
 +            {
 +                RECT tr = rc;
 +                HFONT old = (HFONT)SelectObject(hdc, g_fontUi ? g_fontUi : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
-+                tr.left += 14;
-+                tr.right -= 12;
-+                tr.top += 6;
-+                tr.bottom = tr.top + 20;
-+                SetBkMode(hdc, TRANSPARENT);
++                tr.left += 12;
++                tr.right -= 10;
++                tr.top += 4;
++                tr.bottom = tr.top + 18;
++                SetBkMode(hdc, OPAQUE);
++                SetBkColor(hdc, COL_BG);
 +                SetTextColor(hdc, COL_TEXT);
 +                DrawTextW(hdc, title, n, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 +                if (old)
