@@ -12,6 +12,22 @@ Sökvägarna i recepten är byggmaskinens; pinnarna nedan gör verktygskedjan ko
   -DBUILD_NORR_TOOL -isystem <uapi> -ffile-prefix-map=<bygg>=/build -Wl,--build-id=none, sedan strip --strip-all.
 - Två oberoende byggen (A/B) gav samma byte.
 
+## Styrning av sökvägar (utan ändrat standardbeteende)
+
+Recepten stödjer nu miljövariabler för att undvika maskinspecifika absoluta sökvägar i själva kommandot:
+
+- `recipes/norrtool/build_norrtool.sh`
+  - `MUSL_PREFIX` (default: `/workspace/norrsticka-r20-cand/final/work/musl126_v10/musl/inst`)
+  - `KHEADERS_PREFIX` (default: `/workspace/norrsticka-r20-cand/final/work/kheaders_v1/x`)
+  - `HOST_GCC` (default: `/usr/bin/gcc`)
+- `recipes/norrjump/build_norrjump.sh`
+  - `TOOLCHAIN_ROOT` (default: `/tmp/j3-gcc12`)
+  - `MINGW_GCC_VERSION_DIR` (default: `/usr/lib/gcc/x86_64-w64-mingw32/14-win32`)
+  - `MINGW_LIB_DIR` (default: `/usr/x86_64-w64-mingw32/lib`)
+  - `MINGW_INCLUDE_DIR` (default: `/usr/x86_64-w64-mingw32/include`)
+
+Sätt variablerna bara när din miljö avviker; utan variabler är beteendet samma som tidigare.
+
 ## norrjump64.exe (Windows x86_64, PE32+) -> sha256 bbf6781d3bfd3bd2… (norr/norrjump64.exe)
 - Skeppad linje är MinGW-w64 (inte uppströms MSVC build.bat).
 - gcc 12-win32: Debian-paketet gcc-mingw-w64-x86-64-win32_12.2.0-14+deb12u1+25.2+b1 (sha256 1097a196…),

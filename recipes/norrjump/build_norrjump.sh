@@ -6,11 +6,15 @@
 set -euo pipefail; export LC_ALL=C SOURCE_DATE_EPOCH=1760400000
 SRC=$(realpath "${1:?src}"); OUT=$(realpath -m "${2:?ut}"); FAT=$SRC/fat_io_lib
 [ -e "$OUT" ] && { echo "STOPP: $OUT finns"; exit 64; }
-CC12=/tmp/j3-gcc12/usr/bin/x86_64-w64-mingw32-gcc-12-win32; [ -x $CC12 ] || { echo "STOPP: gcc12"; exit 2; }
+TOOLCHAIN_ROOT=${TOOLCHAIN_ROOT:-/tmp/j3-gcc12}
+MINGW_GCC_VERSION_DIR=${MINGW_GCC_VERSION_DIR:-/usr/lib/gcc/x86_64-w64-mingw32/14-win32}
+MINGW_LIB_DIR=${MINGW_LIB_DIR:-/usr/x86_64-w64-mingw32/lib}
+MINGW_INCLUDE_DIR=${MINGW_INCLUDE_DIR:-/usr/x86_64-w64-mingw32/include}
+CC12=$TOOLCHAIN_ROOT/usr/bin/x86_64-w64-mingw32-gcc-12-win32; [ -x "$CC12" ] || { echo "STOPP: gcc12"; exit 2; }
 [ "$(dpkg-query -W -f='${Version}' mingw-w64-x86-64-dev)" = 12.0.0-5 ] || { echo "STOPP: mingw-dev"; exit 2; }
 [ "$(dpkg-query -W -f='${Version}' binutils-mingw-w64-x86-64)" = 2.44-3+12+b1 ] || { echo "STOPP: binutils"; exit 2; }
-export PATH="/tmp/j3-gcc12/usr/bin:$PATH"
-CC="$CC12 -B/usr/lib/gcc/x86_64-w64-mingw32/14-win32 -B/usr/x86_64-w64-mingw32/lib -isystem /usr/x86_64-w64-mingw32/include"
+export PATH="$TOOLCHAIN_ROOT/usr/bin:$PATH"
+CC="$CC12 -B$MINGW_GCC_VERSION_DIR -B$MINGW_LIB_DIR -isystem $MINGW_INCLUDE_DIR"
 OBJ=$OUT/obj; SHIM=$OUT/mingw-shim; mkdir -p "$OBJ" "$SHIM"
 printf '%s\n' '#include <windows.h>' > "$SHIM/Windows.h"
 cat > "$SHIM/VersionHelpers.h" <<'H'
