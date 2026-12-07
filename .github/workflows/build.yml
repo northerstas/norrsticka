@@ -276,20 +276,47 @@ jobs:
             Close-Dialog $h
             Start-Sleep -Milliseconds 400
           }
-          function Shot-Either([string[]]$titles, [string]$file) {
-            for ($n = 0; $n -lt 30; $n++) {
-              foreach ($title in $titles) {
-                $h = [NorrShot]::FindWindow($null, $title)
-                if ($h -ne [IntPtr]::Zero -and $h -ne $hwnd) {
-                  Start-Sleep -Milliseconds 300
-                  Save-Window $h (Join-Path $shotDir $file)
-                  Close-Dialog $h
-                  Start-Sleep -Milliseconds 400
-                  return
-                }
+          function Find-Dialog([string[]]$titles) {
+            foreach ($title in $titles) {
+              $h = [NorrShot]::FindWindow($null, $title)
+              if ($h -ne [IntPtr]::Zero -and $h -ne $hwnd) { return $h }
+            }
+            $found = [IntPtr]::Zero
+            $cb = [NorrShot+EnumProc]{
+              param($h, $l)
+              $ownerPid = [uint32]0
+              [void][NorrShot]::GetWindowThreadProcessId($h, [ref]$ownerPid)
+              if ($ownerPid -eq $proc.Id -and $h -ne $hwnd -and [NorrShot]::IsWindowVisible($h)) {
+                $cls = New-Object System.Text.StringBuilder 64
+                [void][NorrShot]::GetClassName($h, $cls, $cls.Capacity)
+                if ($cls.ToString() -eq "#32770") { $script:dialogHit = $h }
               }
+              return $true
+            }
+            $script:dialogHit = [IntPtr]::Zero
+            [void][NorrShot]::EnumWindows($cb, [IntPtr]::Zero)
+            return $script:dialogHit
+          }
+          function Shot-Either([string[]]$titles, [string]$file) {
+            for ($n = 0; $n -lt 40; $n++) {
+              $h = Find-Dialog $titles
+              if ($h -ne [IntPtr]::Zero) {
+                Start-Sleep -Milliseconds 300
+                $tb = New-Object System.Text.StringBuilder 256
+                [void][NorrShot]::GetWindowText($h, $tb, $tb.Capacity)
+                Write-Host "dialog [$tb] -> $file"
+                Save-Window $h (Join-Path $shotDir $file)
+                Close-Dialog $h
+                Start-Sleep -Milliseconds 400
+                return
+              }
+              if ($proc.HasExited) { throw "Norrdisk.exe exited while waiting for $file code $($proc.ExitCode)" }
               Start-Sleep -Milliseconds 200
             }
+            $mainTitle = New-Object System.Text.StringBuilder 256
+            [void][NorrShot]::GetWindowText($hwnd, $mainTitle, $mainTitle.Capacity)
+            Write-Host "main title now [$mainTitle]"
+            Show-TopWindows
             throw "dialog did not appear: $($titles -join ' / ')"
           }
           function Shot-Menu([scriptblock]$open, [string]$file) {

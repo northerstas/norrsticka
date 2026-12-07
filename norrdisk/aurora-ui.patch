@@ -229,10 +229,10 @@ index 0000000..7fd6c21
 +#endif
 diff --git a/Norrdisk/NorrTheme.c b/Norrdisk/NorrTheme.c
 new file mode 100644
-index 0000000..b05208e
+index 0000000..17eeec2
 --- /dev/null
 +++ b/Norrdisk/NorrTheme.c
-@@ -0,0 +1,1748 @@
+@@ -0,0 +1,1834 @@
 +/*
 + * NorrTheme.c
 + *
@@ -895,6 +895,85 @@ index 0000000..b05208e
 +        DeleteObject(br);
 +        DeleteObject(holeBr);
 +        DeleteObject(pen);
++    }
++}
++
++static BOOL IsChoiceButton(int id)
++{
++    return id == IDC_RADIO1 || id == IDC_RADIO2 || id == IDC_RADIO3 || id == IDC_RADIO4
++        || id == IDC_CHECK_RESERVE_SPACE || id == IDC_CHECK_PART_ALIGN_4KB;
++}
++
++static void DrawChoice(const DRAWITEMSTRUCT *di)
++{
++    RECT rc = di->rcItem;
++    WCHAR text[256];
++    int checked;
++    int radio;
++    int n;
++    int cy;
++    HFONT old;
++    HPEN pen;
++    HBRUSH br;
++    HGDIOBJ oldPen;
++    HGDIOBJ oldBr;
++    RECT textRc;
++    COLORREF ink;
++
++    FillRect(di->hDC, &rc, g_brCard ? g_brCard : (HBRUSH)GetStockObject(BLACK_BRUSH));
++    checked = (int)SendMessageW(di->hwndItem, BM_GETCHECK, 0, 0) == BST_CHECKED;
++    radio = (int)di->CtlID >= IDC_RADIO1 && (int)di->CtlID <= IDC_RADIO4;
++    if ((int)di->CtlID == IDC_RADIO4)
++    {
++        radio = 1;
++    }
++    ink = (di->itemState & ODS_DISABLED) ? COL_MUTED : COL_TEXT;
++    cy = (rc.top + rc.bottom) / 2;
++    pen = CreatePen(PS_SOLID, 1, (di->itemState & ODS_DISABLED) ? COL_MUTED : COL_AURORA);
++    br = CreateSolidBrush(checked ? COL_AURORA : COL_ELEV);
++    oldPen = SelectObject(di->hDC, pen);
++    oldBr = SelectObject(di->hDC, checked ? (HGDIOBJ)br : GetStockObject(HOLLOW_BRUSH));
++    if (radio)
++    {
++        Ellipse(di->hDC, rc.left + 1, cy - 6, rc.left + 13, cy + 6);
++        if (checked)
++        {
++            SelectObject(di->hDC, br);
++            Ellipse(di->hDC, rc.left + 4, cy - 3, rc.left + 10, cy + 3);
++        }
++    }
++    else
++    {
++        RoundRect(di->hDC, rc.left + 1, cy - 6, rc.left + 13, cy + 6, 3, 3);
++        if (checked)
++        {
++            HPEN tick = CreatePen(PS_SOLID, 2, COL_BG);
++            SelectObject(di->hDC, tick);
++            MoveToEx(di->hDC, rc.left + 3, cy, NULL);
++            LineTo(di->hDC, rc.left + 6, cy + 3);
++            LineTo(di->hDC, rc.left + 11, cy - 3);
++            SelectObject(di->hDC, pen);
++            DeleteObject(tick);
++        }
++    }
++    SelectObject(di->hDC, oldPen);
++    SelectObject(di->hDC, oldBr);
++    DeleteObject(pen);
++    DeleteObject(br);
++
++    n = GetWindowTextW(di->hwndItem, text, 256);
++    if (n > 0)
++    {
++        textRc = rc;
++        textRc.left += 18;
++        old = (HFONT)SelectObject(di->hDC, g_fontUi ? g_fontUi : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
++        SetBkMode(di->hDC, TRANSPARENT);
++        SetTextColor(di->hDC, ink);
++        DrawTextW(di->hDC, text, n, &textRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
++        if (old)
++        {
++            SelectObject(di->hDC, old);
++        }
 +    }
 +}
 +
@@ -1963,7 +2042,14 @@ index 0000000..b05208e
 +        }
 +        if (((const DRAWITEMSTRUCT *)lp)->CtlType == ODT_BUTTON)
 +        {
-+            DrawButton((const DRAWITEMSTRUCT *)lp);
++            if (IsChoiceButton((int)((const DRAWITEMSTRUCT *)lp)->CtlID))
++            {
++                DrawChoice((const DRAWITEMSTRUCT *)lp);
++            }
++            else
++            {
++                DrawButton((const DRAWITEMSTRUCT *)lp);
++            }
 +            *result = TRUE;
 +            return TRUE;
 +        }
@@ -2065,7 +2151,7 @@ index 3580406..e44619a 100644
  const CHAR * GetBusTypeString(STORAGE_BUS_TYPE Type);
  int NorrGetLocalBootImg(MBR_HEAD *pMBR);
 diff --git a/Norrdisk/Norrdisk.rc b/Norrdisk/Norrdisk.rc
-index 59faad8..b60c02e 100644
+index 59faad8..cbb0acb 100644
 --- a/Norrdisk/Norrdisk.rc
 +++ b/Norrdisk/Norrdisk.rc
 @@ -1,6 +1,8 @@
@@ -2117,7 +2203,7 @@ index 59faad8..b60c02e 100644
          END
      END
      BLOCK "VarFileInfo"
-@@ -107,71 +110,74 @@ END
+@@ -107,41 +110,44 @@ END
  // Dialog
  //
  
@@ -2171,57 +2257,45 @@ index 59faad8..b60c02e 100644
 +    CONTROL         "",IDC_SYSLINK2,"SysLink",NOT WS_VISIBLE,70,210,40,8
  END
  
--IDD_DIALOG2 DIALOGEX 0, 0, 270, 164
+ IDD_DIALOG2 DIALOGEX 0, 0, 270, 164
 -STYLE DS_SETFONT | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
-+IDD_DIALOG2 DIALOGEX 0, 0, 320, 220
-+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
++STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
  CAPTION "Configuration"
 -FONT 10, "MS Shell Dlg", 400, 0, 0x0
 +FONT 10, "Segoe UI", 400, 0, 0x0
  BEGIN
 -    DEFPUSHBUTTON   "OK",ID_PART_OK,65,137,50,14
 -    PUSHBUTTON      "Cancel",ID_PART_CANCEL,155,137,50,14
-+    GROUPBOX        "File System For Norrsticka Partition",IDC_NORR_PART_FS,12,8,296,74
-+    LTEXT           "File System",IDC_STATIC_PART_FS_TITLE,26,32,70,12,SS_NOPREFIX
-+    CONTROL         "exFAT",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,100,30,48,14
-+    CONTROL         "NTFS",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,152,30,44,14
-+    CONTROL         "FAT32",IDC_RADIO3,"Button",BS_AUTORADIOBUTTON,200,30,48,14
-+    CONTROL         "UDF",IDC_RADIO4,"Button",BS_AUTORADIOBUTTON,252,30,40,14
-+    LTEXT           "Cluster Size",IDC_STATIC_PART_CLUSTER,26,56,72,12,SS_NOPREFIX
-+    COMBOBOX        IDC_COMBO_CLUSTER_SIZE,104,54,188,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-+    GROUPBOX        "",IDC_STATIC_PRESERVER_SPACE,12,88,296,64
++    PUSHBUTTON      "OK",ID_PART_OK,65,137,50,16,BS_OWNERDRAW
++    PUSHBUTTON      "Cancel",ID_PART_CANCEL,155,137,50,16,BS_OWNERDRAW
      CONTROL         "Preserve some space at the bottom of the disk",IDC_CHECK_RESERVE_SPACE,
 -                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,66,249,10
--    GROUPBOX        "",IDC_STATIC_PRESERVER_SPACE,3,56,264,47
--    EDITTEXT        IDC_EDIT_RESERVE_SPACE_VAL,11,87,118,12,ES_AUTOHSCROLL | ES_NUMBER
--    COMBOBOX        IDC_COMBO_SPACE_UNIT,165,87,77,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
--    GROUPBOX        "",IDC_STATIC_XX,3,79,264,24,BS_LEFT
--    GROUPBOX        "",IDC_STATIC_X4,136,79,131,24,BS_LEFT
--    GROUPBOX        "",IDC_STATIC_ALIGN_4KB,3,104,264,23
-+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,26,100,268,14
-+    EDITTEXT        IDC_EDIT_RESERVE_SPACE_VAL,26,122,150,16,ES_AUTOHSCROLL | ES_NUMBER
-+    COMBOBOX        IDC_COMBO_SPACE_UNIT,190,122,100,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-+    GROUPBOX        "",IDC_STATIC_XX,22,118,158,22
-+    GROUPBOX        "",IDC_STATIC_X4,184,118,110,22
-+    GROUPBOX        "",IDC_STATIC_ALIGN_4KB,12,158,296,30
++                    "Button",BS_OWNERDRAW | WS_TABSTOP,12,66,249,10
+     GROUPBOX        "",IDC_STATIC_PRESERVER_SPACE,3,56,264,47
+     EDITTEXT        IDC_EDIT_RESERVE_SPACE_VAL,11,87,118,12,ES_AUTOHSCROLL | ES_NUMBER
+     COMBOBOX        IDC_COMBO_SPACE_UNIT,165,87,77,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+@@ -149,24 +155,24 @@ BEGIN
+     GROUPBOX        "",IDC_STATIC_X4,136,79,131,24,BS_LEFT
+     GROUPBOX        "",IDC_STATIC_ALIGN_4KB,3,104,264,23
      CONTROL         "Align partitions with 4KB",IDC_CHECK_PART_ALIGN_4KB,
 -                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,112,248,10
--    GROUPBOX        "File System For Norrsticka Partition",IDC_NORR_PART_FS,3,6,264,49
++                    "Button",BS_OWNERDRAW | WS_TABSTOP,12,112,248,10
+     GROUPBOX        "File System For Norrsticka Partition",IDC_NORR_PART_FS,3,6,264,49
 -    CONTROL         "exFAT",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,80,21,36,10
 -    CONTROL         "NTFS",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,128,21,32,10
 -    CONTROL         "FAT32",IDC_RADIO3,"Button",BS_AUTORADIOBUTTON,171,21,36,10
 -    CONTROL         "UDF",IDC_RADIO4,"Button",BS_AUTORADIOBUTTON,217,21,28,10
--    COMBOBOX        IDC_COMBO_CLUSTER_SIZE,79,36,163,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
--    LTEXT           "File System",IDC_STATIC_PART_FS_TITLE,12,23,62,8
--    LTEXT           "Cluster Size",IDC_STATIC_PART_CLUSTER,12,38,64,8
-+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,26,166,268,14
-+    PUSHBUTTON      "OK",ID_PART_OK,74,192,78,22,BS_OWNERDRAW
-+    PUSHBUTTON      "Cancel",ID_PART_CANCEL,168,192,78,22,BS_OWNERDRAW
++    CONTROL         "exFAT",IDC_RADIO1,"Button",BS_OWNERDRAW | WS_GROUP | WS_TABSTOP,80,21,36,10
++    CONTROL         "NTFS",IDC_RADIO2,"Button",BS_OWNERDRAW,128,21,32,10
++    CONTROL         "FAT32",IDC_RADIO3,"Button",BS_OWNERDRAW,171,21,36,10
++    CONTROL         "UDF",IDC_RADIO4,"Button",BS_OWNERDRAW,217,21,28,10
+     COMBOBOX        IDC_COMBO_CLUSTER_SIZE,79,36,163,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+     LTEXT           "File System",IDC_STATIC_PART_FS_TITLE,12,23,62,8
+     LTEXT           "Cluster Size",IDC_STATIC_PART_CLUSTER,12,38,64,8
  END
  
--IDD_DIALOG3 DIALOGEX 0, 0, 267, 119
+ IDD_DIALOG3 DIALOGEX 0, 0, 267, 119
 -STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-+IDD_DIALOG3 DIALOGEX 0, 0, 300, 150
 +STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
  CAPTION "Warning"
 -FONT 10, "MS Shell Dlg", 400, 0, 0x1
@@ -2229,21 +2303,11 @@ index 59faad8..b60c02e 100644
  BEGIN
 -    DEFPUSHBUTTON   "OK",ID_YES_OK,61,94,47,15
 -    PUSHBUTTON      "Cancel",ID_YES_CANCEL,151,94,47,15
--    EDITTEXT        IDC_YES_EDIT1,84,66,54,16,ES_AUTOHSCROLL
--    LTEXT           "Please enter YES in the text box below to confirm that you are indeed to do a fresh install instead of upgrade.",IDC_YES_STATIC1,6,31,254,26
--    LTEXT           "<==",IDC_STATIC,142,70,14,12
--    LTEXT           "YES",IDC_YES_STATIC2,163,68,33,16
--    LTEXT           "Warning:  Data will be lost!",IDC_YES_STATIC4,7,6,254,19
-+    LTEXT           "Warning:  Data will be lost!",IDC_YES_STATIC4,16,12,268,16,SS_NOPREFIX
-+    LTEXT           "Please enter YES in the text box below to confirm that you are indeed to do a fresh install instead of upgrade.",IDC_YES_STATIC1,16,32,268,32,SS_NOPREFIX
-+    EDITTEXT        IDC_YES_EDIT1,16,72,80,16,ES_AUTOHSCROLL
-+    LTEXT           "<==",IDC_STATIC,104,74,20,14,SS_NOPREFIX
-+    LTEXT           "YES",IDC_YES_STATIC2,128,72,40,16,SS_NOPREFIX
-+    PUSHBUTTON      "OK",ID_YES_OK,70,114,74,22,BS_OWNERDRAW
-+    PUSHBUTTON      "Cancel",ID_YES_CANCEL,158,114,74,22,BS_OWNERDRAW
- END
- 
- 
++    PUSHBUTTON      "OK",ID_YES_OK,61,94,47,16,BS_OWNERDRAW
++    PUSHBUTTON      "Cancel",ID_YES_CANCEL,151,94,47,16,BS_OWNERDRAW
+     EDITTEXT        IDC_YES_EDIT1,84,66,54,16,ES_AUTOHSCROLL
+     LTEXT           "Please enter YES in the text box below to confirm that you are indeed to do a fresh install instead of upgrade.",IDC_YES_STATIC1,6,31,254,26
+     LTEXT           "<==",IDC_STATIC,142,70,14,12
 @@ -226,7 +232,7 @@ BEGIN
              MENUITEM "GPT",                         ID_PARTSTYLE_GPT
          END
@@ -2310,7 +2374,7 @@ index 53f269c..7b4a116 100644
        <Filter>Header Files</Filter>
      </ClInclude>
 diff --git a/Norrdisk/PartDialog.c b/Norrdisk/PartDialog.c
-index 1b000dd..7d400e4 100644
+index 1b000dd..dd0fd75 100644
 --- a/Norrdisk/PartDialog.c
 +++ b/Norrdisk/PartDialog.c
 @@ -22,6 +22,7 @@
@@ -2362,6 +2426,17 @@ index 1b000dd..7d400e4 100644
  
      switch (Message)
      {
+@@ -489,8 +499,9 @@ INT_PTR CALLBACK PartDialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM l
+             {
+                 OnClusterSizeSelChange(hWnd);
+             }
+-            else if (NotifyCode == BN_CLICKED && (CtrlID >= IDC_RADIO1 && CtrlID <= IDC_RADIO4))
++            else if (NotifyCode == BN_CLICKED && (CtrlID == IDC_RADIO1 || CtrlID == IDC_RADIO2 || CtrlID == IDC_RADIO3 || CtrlID == IDC_RADIO4))
+             {
++                CheckRadioButton(hWnd, IDC_RADIO1, IDC_RADIO4, CtrlID);
+                 index = GetCheckedRadioButton(hWnd);
+                 if (g_fs_type_tmp != index)
+                 {
 diff --git a/Norrdisk/PhyDrive.c b/Norrdisk/PhyDrive.c
 index ac0b164..c8f9ec4 100644
 --- a/Norrdisk/PhyDrive.c
@@ -2532,7 +2607,7 @@ index 6fc30af..624ec8b 100644
  
  const CHAR* ParseNorrVersionFromString(CHAR *Buf)
 diff --git a/Norrdisk/WinDialog.c b/Norrdisk/WinDialog.c
-index 31c861e..dca2ab5 100644
+index 31c861e..13fed33 100644
 --- a/Norrdisk/WinDialog.c
 +++ b/Norrdisk/WinDialog.c
 @@ -25,6 +25,9 @@
@@ -2662,13 +2737,10 @@ index 31c861e..dca2ab5 100644
 +    if (!Raw)
 +    {
 +        Raw = "";
-     }
--    else
++    }
 +    strcpy_s(g_LastDiskVer, sizeof(g_LastDiskVer), Raw);
 +    if (Raw[0] == 0 || Raw[0] == '?')
-     {
--        safe_sprintf(Ratio, "Status - %.0lf%%", Pos * 100.0 / PT_FINISH);
--        SetWindowTextA(g_StaticStatusHwnd, Ratio);
++    {
 +        SetWindowTextW(g_StaticDiskVerHwnd, L"-");
 +        return;
 +    }
@@ -2683,8 +2755,11 @@ index 31c861e..dca2ab5 100644
 +            SetWindowTextW(g_StaticDiskVerHwnd, OldSv);
 +        }
 +        return;
-+    }
-+    {
+     }
+-    else
+     {
+-        safe_sprintf(Ratio, "Status - %.0lf%%", Pos * 100.0 / PT_FINISH);
+-        SetWindowTextA(g_StaticStatusHwnd, Ratio);
 +        WCHAR Wide[64];
 +        MultiByteToWideChar(CP_ACP, 0, Raw, -1, Wide, 64);
 +        SetWindowTextW(g_StaticDiskVerHwnd, Wide);
@@ -3200,7 +3275,7 @@ index 31c861e..dca2ab5 100644
  
  			if (lParam == 0 && NotifyCode == 0)
  			{
-@@ -2066,45 +2152,78 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+@@ -2066,45 +2152,82 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
  
              break;
          }
@@ -3260,10 +3335,14 @@ index 31c861e..dca2ab5 100644
 +            else if (wParam == 5)
 +            {
 +                DialogBox(g_hInst, MAKEINTRESOURCE(IDD_DIALOG3), hWnd, YesDialogProc);
-             }
++            }
 +            else if (wParam == 9)
 +            {
-+                DialogBox(g_hInst, MAKEINTRESOURCE(IDD_DIALOG2), hWnd, PartDialogProc);
++                INT_PTR opened = DialogBox(g_hInst, MAKEINTRESOURCE(IDD_DIALOG2), hWnd, PartDialogProc);
++                if (opened == -1)
++                {
++                    SetWindowTextW(hWnd, L"Norrdisk dialog-failed");
++                }
 +            }
 +            else if (wParam == 6)
 +            {
@@ -3289,7 +3368,7 @@ index 31c861e..dca2ab5 100644
 +                    TrackPopupMenu(sub, TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON,
 +                        rc.right - 24, rc.top + 48, 0, hWnd, NULL);
 +                }
-+            }
+             }
 +            return TRUE;
 +        }
 +        case WM_INITDIALOG:
@@ -3306,7 +3385,7 @@ index 31c861e..dca2ab5 100644
              }
              else
              {
-@@ -2316,6 +2435,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2316,6 +2439,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
      }
  
      DllProtect();
@@ -3314,7 +3393,7 @@ index 31c861e..dca2ab5 100644
  
  
      Log("\n##################################################################################\n"
-@@ -2342,7 +2462,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2342,7 +2466,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
  
      if (!Pos)
      {
@@ -3323,7 +3402,7 @@ index 31c861e..dca2ab5 100644
          return ERROR_PATH_NOT_FOUND;
      }
  
-@@ -2398,11 +2518,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2398,11 +2522,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
  
              if (IsFileExist("%s\\grub\\grub.cfg", TmpPathA))
              {
