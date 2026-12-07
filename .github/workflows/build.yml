@@ -139,6 +139,9 @@ jobs:
             '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);'
             '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);'
             '  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
+            '  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);'
+            '  [DllImport("user32.dll")] public static extern bool InvalidateRect(IntPtr h, IntPtr rc, bool erase);'
+            '  [DllImport("user32.dll")] public static extern bool UpdateWindow(IntPtr h);'
             '  public struct RECT { public int L; public int T; public int R; public int B; }'
             '}'
           ) -join "`n"
@@ -423,9 +426,25 @@ jobs:
             [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]9, [IntPtr]::Zero)
             Shot-Either @($partTitle, "Configuration") "$prefix-part.png" {
               param($dlg)
+              # 1044 is the exFAT radio, 1027 is align-to-4 KB. Both are on by default.
+              $radio = [NorrShot]::SendMessage([NorrShot]::GetDlgItem($dlg, 1044), 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero)
+              $align = [NorrShot]::SendMessage([NorrShot]::GetDlgItem($dlg, 1027), 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero)
+              Write-Host "part defaults radio=$radio align=$align"
+              if ($radio.ToInt64() -ne 1) { throw "file system radio is not on the current setting" }
+              if ($align.ToInt64() -ne 1) { throw "4 KB align is not checked" }
               $box = [NorrShot]::GetDlgItem($dlg, 1018)
-              [void][NorrShot]::PostMessage($dlg, 0x0111, [IntPtr]1018, $box)
-              Start-Sleep -Milliseconds 500
+              [void][NorrShot]::SendMessage($dlg, 0x0111, [IntPtr]1018, $box)
+              Start-Sleep -Milliseconds 300
+              $preserve = [NorrShot]::SendMessage($box, 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero)
+              $editOn = [NorrShot]::IsWindowEnabled([NorrShot]::GetDlgItem($dlg, 1019))
+              $unitOn = [NorrShot]::IsWindowEnabled([NorrShot]::GetDlgItem($dlg, 1022))
+              Write-Host "preserve=$preserve edit=$editOn unit=$unitOn"
+              if ($preserve.ToInt64() -ne 1 -or -not $editOn -or -not $unitOn) {
+                throw "free-space checkbox did not enable the size field"
+              }
+              [void][NorrShot]::InvalidateRect($dlg, [IntPtr]::Zero, $true)
+              [void][NorrShot]::UpdateWindow($dlg)
+              Start-Sleep -Milliseconds 200
               Save-Window $dlg (Join-Path $shotDir "$prefix-part-space.png")
             }
             [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]5, [IntPtr]::Zero)

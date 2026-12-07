@@ -616,8 +616,9 @@ index 0000000..f9759a7
 +    Scale = (Sx > Sy) ? Sx : Sy;
 +    Dw = (int)(g_bgW * Scale + 0.5);
 +    Dh = (int)(g_bgH * Scale + 0.5);
-+    X = rc.left + (Cw - Dw) / 2;
-+    Y = rc.top + (Ch - Dh) / 2;
++    /* Keep the frost in the lower-left of every window. */
++    X = rc.left;
++    Y = rc.top + (Ch - Dh);
 +    Mem = CreateCompatibleDC(hdc);
 +    Old = SelectObject(Mem, g_bgBmp);
 +    SetStretchBltMode(hdc, HALFTONE);
@@ -651,8 +652,7 @@ index 0000000..f9759a7
 +static void PaintGroupFrames(HWND hwnd, HDC hdc)
 +{
 +    static const int kIds[] = {
-+        IDC_NORR_PART_FS, IDC_STATIC_PRESERVER_SPACE, IDC_STATIC_ALIGN_4KB,
-+        IDC_STATIC_XX, IDC_STATIC_X4
++        IDC_NORR_PART_FS, IDC_STATIC_PRESERVER_SPACE, IDC_STATIC_ALIGN_4KB
 +    };
 +    int i;
 +
@@ -667,17 +667,15 @@ index 0000000..f9759a7
 +        HGDIOBJ oldPen;
 +        HGDIOBJ oldBr;
 +        int n;
-+        int field;
 +
 +        if (!ChildRect(hwnd, kIds[i], &rc))
 +        {
 +            continue;
 +        }
-+        field = (kIds[i] == IDC_STATIC_XX || kIds[i] == IDC_STATIC_X4);
 +        pen = CreatePen(PS_SOLID, 1, COL_LINE);
 +        oldPen = SelectObject(hdc, pen);
 +        oldBr = SelectObject(hdc, GetStockObject(HOLLOW_BRUSH));
-+        RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, field ? 8 : 14, field ? 8 : 14);
++        RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, 14, 14);
 +        SelectObject(hdc, oldPen);
 +        SelectObject(hdc, oldBr);
 +        DeleteObject(pen);
@@ -952,6 +950,62 @@ index 0000000..f9759a7
 +    }
 +}
 +
++static void CopyThemeBackground(HDC dest, HWND hwnd)
++{
++    HWND parent;
++    RECT parentRc;
++    RECT client;
++    RECT wr;
++    POINT pt;
++    HDC mem;
++    HBITMAP bmp;
++    HGDIOBJ old;
++    int w;
++    int h;
++    int pw;
++    int ph;
++
++    parent = GetParent(hwnd);
++    if (!parent)
++    {
++        return;
++    }
++    GetClientRect(hwnd, &client);
++    w = client.right - client.left;
++    h = client.bottom - client.top;
++    GetClientRect(parent, &parentRc);
++    pw = parentRc.right - parentRc.left;
++    ph = parentRc.bottom - parentRc.top;
++    if (w < 1 || h < 1 || pw < 1 || ph < 1)
++    {
++        return;
++    }
++    GetWindowRect(hwnd, &wr);
++    pt.x = wr.left;
++    pt.y = wr.top;
++    ScreenToClient(parent, &pt);
++    mem = CreateCompatibleDC(dest);
++    bmp = CreateCompatibleBitmap(dest, pw, ph);
++    if (!mem || !bmp)
++    {
++        if (bmp)
++        {
++            DeleteObject(bmp);
++        }
++        if (mem)
++        {
++            DeleteDC(mem);
++        }
++        return;
++    }
++    old = SelectObject(mem, bmp);
++    PaintBackground(parent, mem);
++    BitBlt(dest, 0, 0, w, h, mem, pt.x, pt.y, SRCCOPY);
++    SelectObject(mem, old);
++    DeleteObject(bmp);
++    DeleteDC(mem);
++}
++
 +static BOOL IsChoiceButton(int id)
 +{
 +    return id == IDC_RADIO1 || id == IDC_RADIO2 || id == IDC_RADIO3 || id == IDC_RADIO4
@@ -974,26 +1028,7 @@ index 0000000..f9759a7
 +    RECT textRc;
 +    COLORREF ink;
 +
-+    {
-+        HWND parent = GetParent(di->hwndItem);
-+        RECT wr;
-+        POINT pt;
-+        HDC pdc;
-+        int bw = rc.right - rc.left;
-+        int bh = rc.bottom - rc.top;
-+        if (parent && GetWindowRect(di->hwndItem, &wr))
-+        {
-+            pt.x = wr.left;
-+            pt.y = wr.top;
-+            ScreenToClient(parent, &pt);
-+            pdc = GetDC(parent);
-+            if (pdc)
-+            {
-+                BitBlt(di->hDC, 0, 0, bw, bh, pdc, pt.x, pt.y, SRCCOPY);
-+                ReleaseDC(parent, pdc);
-+            }
-+        }
-+    }
++    CopyThemeBackground(di->hDC, di->hwndItem);
 +    checked = (int)SendMessageW(di->hwndItem, BM_GETCHECK, 0, 0) == BST_CHECKED;
 +    radio = (int)di->CtlID >= IDC_RADIO1 && (int)di->CtlID <= IDC_RADIO4;
 +    if ((int)di->CtlID == IDC_RADIO4)
@@ -1148,6 +1183,10 @@ index 0000000..f9759a7
 +
 +static LRESULT CALLBACK ComboProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 +{
++    if (msg == WM_ENABLE)
++    {
++        InvalidateRect(hwnd, NULL, TRUE);
++    }
 +    if (msg == WM_ERASEBKGND)
 +    {
 +        return 1;
@@ -1162,8 +1201,13 @@ index 0000000..f9759a7
 +        HFONT oldFont;
 +        RECT chev;
 +
++        BOOL disabled = IsWindowEnabled(hwnd) == FALSE;
++        COLORREF fill = disabled ? RGB(30, 36, 42) : COL_ELEV;
++        COLORREF edge = disabled ? RGB(72, 104, 112) : COL_LINE;
++
 +        GetClientRect(hwnd, &rc);
-+        FillRound(hdc, rc, COL_ELEV, COL_LINE, 8);
++        CopyThemeBackground(hdc, hwnd);
++        FillRound(hdc, rc, fill, edge, 8);
 +        sel = (int)SendMessageW(hwnd, CB_GETCURSEL, 0, 0);
 +        text[0] = 0;
 +        if (sel >= 0)
@@ -1175,7 +1219,7 @@ index 0000000..f9759a7
 +            lstrcpynW(text, L"\u2014", 256);
 +        }
 +        SetBkMode(hdc, TRANSPARENT);
-+        SetTextColor(hdc, text[0] ? COL_TEXT : COL_MUTED);
++        SetTextColor(hdc, disabled ? COL_MUTED : (text[0] ? COL_TEXT : COL_MUTED));
 +        oldFont = (HFONT)SelectObject(hdc, g_fontUi);
 +        rc.left += 10;
 +        rc.right -= 36;
@@ -1189,13 +1233,80 @@ index 0000000..f9759a7
 +        {
 +            int midY = (chev.top + chev.bottom) / 2;
 +            int tipX = chev.right - 20;
-+            HPEN pen = CreatePen(PS_SOLID, 2, COL_AURORA);
++            HPEN pen = CreatePen(PS_SOLID, 2, disabled ? RGB(72, 104, 112) : COL_AURORA);
 +            HGDIOBJ oldPen = SelectObject(hdc, pen);
 +            MoveToEx(hdc, tipX - 5, midY - 2, NULL);
 +            LineTo(hdc, tipX, midY + 3);
 +            LineTo(hdc, tipX + 5, midY - 2);
 +            SelectObject(hdc, oldPen);
 +            DeleteObject(pen);
++        }
++        EndPaint(hwnd, &ps);
++        return 0;
++    }
++    return CallPrev(hwnd, msg, wp, lp);
++}
++
++static LRESULT CALLBACK EditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
++{
++    if (msg == WM_ENABLE)
++    {
++        InvalidateRect(hwnd, NULL, TRUE);
++    }
++    if (msg == WM_ERASEBKGND)
++    {
++        return 1;
++    }
++    if (msg == WM_PAINT)
++    {
++        PAINTSTRUCT ps;
++        HDC hdc = BeginPaint(hwnd, &ps);
++        RECT rc;
++        RECT textRc;
++        WCHAR text[64];
++        int n;
++        BOOL disabled = IsWindowEnabled(hwnd) == FALSE;
++        HFONT old;
++        COLORREF fill = disabled ? RGB(30, 36, 42) : COL_ELEV;
++        COLORREF edge = disabled ? RGB(72, 104, 112) : COL_LINE;
++
++        GetClientRect(hwnd, &rc);
++        CopyThemeBackground(hdc, hwnd);
++        FillRound(hdc, rc, fill, edge, 8);
++        n = GetWindowTextW(hwnd, text, 64);
++        textRc = rc;
++        textRc.left += 8;
++        textRc.right -= 6;
++        old = (HFONT)SelectObject(hdc, g_fontUi ? g_fontUi : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
++        SetBkMode(hdc, TRANSPARENT);
++        SetTextColor(hdc, disabled ? COL_MUTED : COL_TEXT);
++        if (n > 0)
++        {
++            DrawTextW(hdc, text, n, &textRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
++        }
++        if (!disabled && GetFocus() == hwnd)
++        {
++            SIZE sz;
++            HPEN caret;
++            HGDIOBJ oldPen;
++            int x;
++
++            GetTextExtentPoint32W(hdc, text, n > 0 ? n : 0, &sz);
++            x = textRc.left + (n > 0 ? sz.cx : 0);
++            if (x > rc.right - 4)
++            {
++                x = rc.right - 4;
++            }
++            caret = CreatePen(PS_SOLID, 1, COL_AURORA);
++            oldPen = SelectObject(hdc, caret);
++            MoveToEx(hdc, x, rc.top + 4, NULL);
++            LineTo(hdc, x, rc.bottom - 4);
++            SelectObject(hdc, oldPen);
++            DeleteObject(caret);
++        }
++        if (old)
++        {
++            SelectObject(hdc, old);
 +        }
 +        EndPaint(hwnd, &ps);
 +        return 0;
@@ -1396,7 +1507,7 @@ index 0000000..f9759a7
 +    RECT textRc;
 +
 +    GetClientRect(hwnd, &rc);
-+    FillRect(hdc, &rc, g_brCard ? g_brCard : g_brBg);
++    CopyThemeBackground(hdc, hwnd);
 +    checked = (int)SendMessageW(hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
 +    disabled = (GetWindowLongW(hwnd, GWL_STYLE) & WS_DISABLED) != 0;
 +    ink = disabled ? COL_MUTED : COL_TEXT;
@@ -1501,6 +1612,7 @@ index 0000000..f9759a7
 +    else if (lstrcmpiW(cls, L"Edit") == 0)
 +    {
 +        StripEdge(child);
++        HookWnd(child, EditProc);
 +    }
 +    else if (lstrcmpiW(cls, L"Button") == 0)
 +    {
@@ -2295,7 +2407,7 @@ index 59faad8..cbb0acb 100644
          END
      END
      BLOCK "VarFileInfo"
-@@ -107,41 +110,44 @@ END
+@@ -107,42 +110,45 @@ END
  // Dialog
  //
  
@@ -2361,26 +2473,23 @@ index 59faad8..cbb0acb 100644
 +    PUSHBUTTON      "OK",ID_PART_OK,65,137,50,16,BS_OWNERDRAW
 +    PUSHBUTTON      "Cancel",ID_PART_CANCEL,155,137,50,16,BS_OWNERDRAW
      CONTROL         "Preserve some space at the bottom of the disk",IDC_CHECK_RESERVE_SPACE,
--                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,66,249,10
-+                    "Button",BS_OWNERDRAW | WS_TABSTOP,12,66,249,10
+                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,66,249,10
      GROUPBOX        "",IDC_STATIC_PRESERVER_SPACE,3,56,264,47
-     EDITTEXT        IDC_EDIT_RESERVE_SPACE_VAL,11,87,118,12,ES_AUTOHSCROLL | ES_NUMBER
-     COMBOBOX        IDC_COMBO_SPACE_UNIT,165,87,77,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+-    EDITTEXT        IDC_EDIT_RESERVE_SPACE_VAL,11,87,118,12,ES_AUTOHSCROLL | ES_NUMBER
+-    COMBOBOX        IDC_COMBO_SPACE_UNIT,165,87,77,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
++    EDITTEXT        IDC_EDIT_RESERVE_SPACE_VAL,12,82,132,14,ES_AUTOHSCROLL | ES_NUMBER
++    COMBOBOX        IDC_COMBO_SPACE_UNIT,160,82,82,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+     GROUPBOX        "",IDC_STATIC_XX,3,79,264,24,BS_LEFT
 @@ -149,24 +155,24 @@ BEGIN
      GROUPBOX        "",IDC_STATIC_X4,136,79,131,24,BS_LEFT
      GROUPBOX        "",IDC_STATIC_ALIGN_4KB,3,104,264,23
      CONTROL         "Align partitions with 4KB",IDC_CHECK_PART_ALIGN_4KB,
--                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,112,248,10
-+                    "Button",BS_OWNERDRAW | WS_TABSTOP,12,112,248,10
+                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,112,248,10
      GROUPBOX        "File System For Norrsticka Partition",IDC_NORR_PART_FS,3,6,264,49
--    CONTROL         "exFAT",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,80,21,36,10
--    CONTROL         "NTFS",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,128,21,32,10
--    CONTROL         "FAT32",IDC_RADIO3,"Button",BS_AUTORADIOBUTTON,171,21,36,10
--    CONTROL         "UDF",IDC_RADIO4,"Button",BS_AUTORADIOBUTTON,217,21,28,10
-+    CONTROL         "exFAT",IDC_RADIO1,"Button",BS_OWNERDRAW | WS_GROUP | WS_TABSTOP,80,21,36,10
-+    CONTROL         "NTFS",IDC_RADIO2,"Button",BS_OWNERDRAW,128,21,32,10
-+    CONTROL         "FAT32",IDC_RADIO3,"Button",BS_OWNERDRAW,171,21,36,10
-+    CONTROL         "UDF",IDC_RADIO4,"Button",BS_OWNERDRAW,217,21,28,10
+     CONTROL         "exFAT",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,80,21,36,10
+     CONTROL         "NTFS",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,128,21,32,10
+     CONTROL         "FAT32",IDC_RADIO3,"Button",BS_AUTORADIOBUTTON,171,21,36,10
+     CONTROL         "UDF",IDC_RADIO4,"Button",BS_AUTORADIOBUTTON,217,21,28,10
      COMBOBOX        IDC_COMBO_CLUSTER_SIZE,79,36,163,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
      LTEXT           "File System",IDC_STATIC_PART_FS_TITLE,12,23,62,8
      LTEXT           "Cluster Size",IDC_STATIC_PART_CLUSTER,12,38,64,8
