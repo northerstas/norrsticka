@@ -1,11 +1,12 @@
-# Norrsticka r21 - source archive
+# Norrsticka v1.0.0 - source archive
 
-This archive contains the corresponding source for every GPL/copyleft binary shipped with Norrsticka r21
+This archive contains the corresponding source for every GPL/copyleft binary shipped with Norrsticka v1.0.0
 (Norrdisk.exe, Norrdisk.tar.xz and the P2 image `norr.disk.img.xz` with all its members), together with
 patches, build recipes and the upstream tarballs they apply to. `SOURCE_ARCHIVE.tsv` lists every file with
 its sha256, origin and purpose.
 
 - `upstream/`: unmodified upstream source tarballs (GRUB 2.14, EDK2 edk2-stable201911, busybox, musl, exfatprogs, shim SRPMs, ...).
+- Shim (`EFI/BOOT/BOOTX64.EFI`) and MokManager (`mmx64.efi`) are not built here. They are shipped unmodified from Rocky Linux 9 (shim 16.1-2.el9), signed by Microsoft. Their source, the Rocky SRPMs, is in `upstream/`. Rebuilding shim gives an unsigned file that will not start with Secure Boot on. Everything else on the stick and in the tools is built from this archive.
 - `norrsticka/`: subset of the upstream base 1.1.18 (commit 6116894a) that Norrsticka derives from, repacked with renamed paths; `REPACK_MAP.upstream-base.tsv` maps every renamed/changed file to its original sha256.
 - `patches/`: Norrsticka changes against the upstream sources (GRUB, EDK2, norrjump, NorrTool, busybox, squashfs-tools).
 - `recipes/`: how `grubx64.efi`, `norr_x64.efi`, `norrtool_64`, `norrjump64.exe` and the tools in `norr_x86.cpio` are built; `recipes/grub/grub.cfg` is `grub/grub.cfg` on P2.
