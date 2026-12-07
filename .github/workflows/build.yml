@@ -136,6 +136,7 @@ jobs:
             '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);'
             '  public delegate bool EnumProc(IntPtr h, IntPtr l);'
             '  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lp, IntPtr l);'
+            '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);'
             '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);'
             '  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
             '  public struct RECT { public int L; public int T; public int R; public int B; }'
@@ -226,12 +227,34 @@ jobs:
             [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]$which, [IntPtr]$pct)
             Start-Sleep -Milliseconds 500
           }
+          function Show-TopWindows {
+            $list = New-Object System.Collections.Generic.List[string]
+            $cb = [NorrShot+EnumProc]{
+              param($h, $l)
+              $ownerPid = [uint32]0
+              [void][NorrShot]::GetWindowThreadProcessId($h, [ref]$ownerPid)
+              if ($ownerPid -eq $proc.Id) {
+                $tb = New-Object System.Text.StringBuilder 256
+                $cbn = New-Object System.Text.StringBuilder 64
+                [void][NorrShot]::GetWindowText($h, $tb, $tb.Capacity)
+                [void][NorrShot]::GetClassName($h, $cbn, $cbn.Capacity)
+                $vis = [NorrShot]::IsWindowVisible($h)
+                [void]$list.Add(("{0} vis={1} class={2} title=[{3}]" -f $h, $vis, $cbn, $tb))
+              }
+              return $true
+            }
+            [void][NorrShot]::EnumWindows($cb, [IntPtr]::Zero)
+            foreach ($line in $list) { Write-Host "win $line" }
+          }
           function Wait-Title([string]$title) {
-            for ($n = 0; $n -lt 30; $n++) {
+            for ($n = 0; $n -lt 40; $n++) {
               $h = [NorrShot]::FindWindow($null, $title)
               if ($h -ne [IntPtr]::Zero -and $h -ne $hwnd) { return $h }
               Start-Sleep -Milliseconds 200
             }
+            Write-Host "missing dialog [$title]"
+            Show-TopWindows
+            if (-not $proc.HasExited) { Write-Host "process still running" } else { Write-Host "process exited $($proc.ExitCode)" }
             throw "dialog did not appear: $title"
           }
           function Close-Dialog([IntPtr]$h) {
@@ -313,8 +336,8 @@ jobs:
             Assert-Status $err
             Save-Window $hwnd (Join-Path $shotDir "$prefix-error.png")
             Set-ShotState 1 0
-            [void][NorrShot]::PostMessage($hwnd, 0x0111, [IntPtr]0xA001, [IntPtr]::Zero)
-            Shot-Dialog $partTitle "$prefix-part.png"
+            [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]9, [IntPtr]::Zero)
+            Shot-Either @($partTitle, "Configuration") "$prefix-part.png"
             [void][NorrShot]::PostMessage($hwnd, 0x802C, [IntPtr]5, [IntPtr]::Zero)
             Shot-Dialog $warnTitle "$prefix-yes.png"
             [void][NorrShot]::PostMessage($hwnd, 0x0111, [IntPtr]0xA002, [IntPtr]::Zero)

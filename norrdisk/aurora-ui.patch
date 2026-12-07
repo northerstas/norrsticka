@@ -2065,7 +2065,7 @@ index 3580406..e44619a 100644
  const CHAR * GetBusTypeString(STORAGE_BUS_TYPE Type);
  int NorrGetLocalBootImg(MBR_HEAD *pMBR);
 diff --git a/Norrdisk/Norrdisk.rc b/Norrdisk/Norrdisk.rc
-index 59faad8..91bde0b 100644
+index 59faad8..b60c02e 100644
 --- a/Norrdisk/Norrdisk.rc
 +++ b/Norrdisk/Norrdisk.rc
 @@ -1,6 +1,8 @@
@@ -2201,8 +2201,8 @@ index 59faad8..91bde0b 100644
 +                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,26,100,268,14
 +    EDITTEXT        IDC_EDIT_RESERVE_SPACE_VAL,26,122,150,16,ES_AUTOHSCROLL | ES_NUMBER
 +    COMBOBOX        IDC_COMBO_SPACE_UNIT,190,122,100,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-+    GROUPBOX        "",IDC_STATIC_XX,22,118,158,22,NOT WS_VISIBLE
-+    GROUPBOX        "",IDC_STATIC_X4,184,118,110,22,NOT WS_VISIBLE
++    GROUPBOX        "",IDC_STATIC_XX,22,118,158,22
++    GROUPBOX        "",IDC_STATIC_X4,184,118,110,22
 +    GROUPBOX        "",IDC_STATIC_ALIGN_4KB,12,158,296,30
      CONTROL         "Align partitions with 4KB",IDC_CHECK_PART_ALIGN_4KB,
 -                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,112,248,10
@@ -2532,7 +2532,7 @@ index 6fc30af..624ec8b 100644
  
  const CHAR* ParseNorrVersionFromString(CHAR *Buf)
 diff --git a/Norrdisk/WinDialog.c b/Norrdisk/WinDialog.c
-index 31c861e..b3467cf 100644
+index 31c861e..dca2ab5 100644
 --- a/Norrdisk/WinDialog.c
 +++ b/Norrdisk/WinDialog.c
 @@ -25,6 +25,9 @@
@@ -2647,8 +2647,7 @@ index 31c861e..b3467cf 100644
 +    }
 +    ApplyStatus(state, percent);
 +}
- 
--        SetWindowTextW(g_StaticStatusHwnd, wRatio);
++
 +static void StatusMarkError(void)
 +{
 +    ApplyStatus(3, 100);
@@ -2658,14 +2657,18 @@ index 31c861e..b3467cf 100644
 +{
 +    const WCHAR *OldSv = L"r21 eller \u00e4ldre";
 +    const WCHAR *OldEn = L"r21 or older";
-+
+ 
+-        SetWindowTextW(g_StaticStatusHwnd, wRatio);
 +    if (!Raw)
 +    {
 +        Raw = "";
-+    }
+     }
+-    else
 +    strcpy_s(g_LastDiskVer, sizeof(g_LastDiskVer), Raw);
 +    if (Raw[0] == 0 || Raw[0] == '?')
-+    {
+     {
+-        safe_sprintf(Ratio, "Status - %.0lf%%", Pos * 100.0 / PT_FINISH);
+-        SetWindowTextA(g_StaticStatusHwnd, Ratio);
 +        SetWindowTextW(g_StaticDiskVerHwnd, L"-");
 +        return;
 +    }
@@ -2680,11 +2683,8 @@ index 31c861e..b3467cf 100644
 +            SetWindowTextW(g_StaticDiskVerHwnd, OldSv);
 +        }
 +        return;
-     }
--    else
-     {
--        safe_sprintf(Ratio, "Status - %.0lf%%", Pos * 100.0 / PT_FINISH);
--        SetWindowTextA(g_StaticStatusHwnd, Ratio);
++    }
++    {
 +        WCHAR Wide[64];
 +        MultiByteToWideChar(CP_ACP, 0, Raw, -1, Wide, 64);
 +        SetWindowTextW(g_StaticDiskVerHwnd, Wide);
@@ -3200,7 +3200,7 @@ index 31c861e..b3467cf 100644
  
  			if (lParam == 0 && NotifyCode == 0)
  			{
-@@ -2066,45 +2152,74 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+@@ -2066,45 +2152,78 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
  
              break;
          }
@@ -3256,10 +3256,14 @@ index 31c861e..b3467cf 100644
 +            {
 +                SetProgressBarPos(PT_FINISH);
 +                StatusMarkError();
-             }
++            }
 +            else if (wParam == 5)
 +            {
 +                DialogBox(g_hInst, MAKEINTRESOURCE(IDD_DIALOG3), hWnd, YesDialogProc);
+             }
++            else if (wParam == 9)
++            {
++                DialogBox(g_hInst, MAKEINTRESOURCE(IDD_DIALOG2), hWnd, PartDialogProc);
 +            }
 +            else if (wParam == 6)
 +            {
@@ -3302,7 +3306,7 @@ index 31c861e..b3467cf 100644
              }
              else
              {
-@@ -2316,6 +2431,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2316,6 +2435,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
      }
  
      DllProtect();
@@ -3310,7 +3314,7 @@ index 31c861e..b3467cf 100644
  
  
      Log("\n##################################################################################\n"
-@@ -2342,7 +2458,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2342,7 +2462,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
  
      if (!Pos)
      {
@@ -3319,7 +3323,7 @@ index 31c861e..b3467cf 100644
          return ERROR_PATH_NOT_FOUND;
      }
  
-@@ -2398,11 +2514,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2398,11 +2518,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
  
              if (IsFileExist("%s\\grub\\grub.cfg", TmpPathA))
              {
