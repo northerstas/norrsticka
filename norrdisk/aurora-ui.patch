@@ -204,10 +204,10 @@ index 0000000..54e3b47
 +#endif
 diff --git a/Norrdisk/NorrTheme.c b/Norrdisk/NorrTheme.c
 new file mode 100644
-index 0000000..e86a7e9
+index 0000000..e5c8f63
 --- /dev/null
 +++ b/Norrdisk/NorrTheme.c
-@@ -0,0 +1,656 @@
+@@ -0,0 +1,659 @@
 +/*
 + * NorrTheme.c
 + *
@@ -791,6 +791,9 @@ index 0000000..e86a7e9
 +    }
 +
 +    InvalidateRect(hwnd, NULL, TRUE);
++    /* A frame change alone left the caption light until the next show. */
++    ShowWindow(hwnd, SW_HIDE);
++    ShowWindow(hwnd, SW_SHOW);
 +}
 +
 +BOOL NorrThemeHandle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, INT_PTR *result)
