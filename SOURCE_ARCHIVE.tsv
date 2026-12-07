@@ -1,13 +1,13 @@
 file	sha256	origin	source
 COPYING	3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986	GNU GPL v3 (licenstext)	licenstext för GPL-3.0
-NOTES.md	507b289228e92eda28abc99dfc944f8bb5b860f610fb09684dedc6638fcd8708	Norrsticka	beskrivning av källarkivet
+NOTES.md	41563958d6288cf6e3d8bc375bb2ecaa38b5fdd620ec472d826e81ea58e18025	Norrsticka	beskrivning av källarkivet
 NOTICE	5bb489fc8525f4eb08e629b857d4b8a85e51147d4dc7eb20cb73afcd196dd4d9	Norrsticka (upphov)	upphovs- och licensnotiser
 cert/norrsticka_sb.cer	4d4245e8b7a368715b1923c6be5814b3dab0834cde32765e7c1ad9793f58b023	Norrsticka (publikt certifikat, DER)	Secure Boot-certifikat CN=Norrsticka Secure Boot, O=Emil (för db/MOK-registrering)
 cert/norrsticka_sb.crt	756fbbce3e317c473dd972a281214d0c00890d5864f75c6166863b931436ae5a	Norrsticka (publikt certifikat, PEM)	samma certifikat i PEM
 norrdisk/Norrdisk_src.tgz	94efd144bbc7c00ec46694d1fb14f934163bcf83d1b7f4485f23f97ed8aa2060	Norrsticka (Windows-källa)	komplett Windows-källa för Norrdisk.exe (P2-pin 71758c1a)
-norrdisk/aurora-ui.patch	8bfe23905a8201703728af761b088126583997c5e86eb06fa0d5e1b28e805cc0	Norrsticka	UI-patch som appliceras pa Norrdisk_src.tgz nar Norrdisk.exe byggs; andrar inte den inbaddade diskavbilden
-norrdisk/theme/BACKGROUND.txt	78cca96f33e3aabebf32f3a570bcb45795cdb8eaf5a747b82111baea03c8420f	Norrsticka	provenance for the window background photographs
-norrdisk/theme/norr_window_bg.jpg	3f9ca0c5f070be0d2a1497e95a35469833e1f451092e922d61793aaab998f1fe	Norrsticka	compressed window background, northern lights and frost, embedded in Norrdisk.exe
+norrdisk/aurora-ui.patch	e6ac145402ec8ab125897d062d5a751878651e16f8abcf7cf7e17508626e3fb0	Norrsticka	UI-patch som appliceras pa Norrdisk_src.tgz nar Norrdisk.exe byggs; andrar inte den inbaddade diskavbilden
+norrdisk/theme/BACKGROUND.txt	044cbc178ad713af73d61dfdc52ac3826e2fe88fe01f142b56fbd87aa723b521	Norrsticka	provenance for the window background photographs
+norrdisk/theme/norr_window_bg.jpg	cbbab90890650b91d15a55a3923c6c834915d6a59e133d66e0d26655437f69ab	Norrsticka	compressed window background, northern lights and frost, embedded in Norrdisk.exe
 norrdisk_linux/Norrdisk.sh	945569251089c59bb905b3f37435f1fb44e06b55a4ad3f550a3108367e3eb8e9	Norrsticka (Linux-källa)	Linux-installerskript (sökvägar relativt skriptet; används även i fristående startfil)
 norrdisk_linux/README.md	2e6724278c744ca50764f734e3ae9c5c0a8e3bd8a385172441c9ec5fdb63be8b	Norrsticka (Linux-källa)	användarinstruktion för Linux Norrdisk / fristående startfil
 norrdisk_linux/licenses/COPYING.GPL-2.exfatprogs	edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6	GPL-2.0 (exfatprogs)	licenstext för medföljande mkfs.exfat
