@@ -7,9 +7,9 @@
 # That image is already in the archive. This workflow does not rebuild it
 # and does not sign the boot files inside it.
 #
-# Norrdisk.tar.xz: recipes/norrdisk-linux/pack_standalone.sh.
-# That script also requires mkfs.exfat sha256 a40481b9.... The binary is not
-# in git and no recipe builds it, so the linux job stops before packing.
+# Norrdisk.tar.xz: recipes/norrdisk-linux/build_mkfs_exfat.sh builds mkfs.exfat
+# from the pinned tarballs, then recipes/norrdisk-linux/pack_standalone.sh
+# packs it with the vendored norr.disk.img.xz. No signing.
 
 name: build
 
@@ -85,7 +85,18 @@ jobs:
   linux:
     name: Norrdisk.tar.xz
     runs-on: ubuntu-24.04
+    container: debian:trixie
     steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates \
+            build-essential xz-utils patch file \
+            gcc-14=14.2.0-19 \
+            binutils=2.44-3 \
+            linux-libc-dev=6.12.118-1
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -93,38 +104,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          work="${RUNNER_TEMP}/norrdisk-linux"
-          mkdir -p "$work"
+          mkfs_build="${RUNNER_TEMP}/mkfs-build"
+          bash recipes/norrdisk-linux/build_mkfs_exfat.sh \
+            "$mkfs_build" \
+            upstream/exfatprogs-1.2.9.tar.xz \
+            upstream/exfatprogs_1.2.9-1+deb13u1.debian.tar.xz \
+            upstream/musl-1.2.6.tar.gz
           # Vendored image from the Windows source archive. Not rebuilt here.
-          tar -xzf norrdisk/Norrdisk_src.tgz -C "$work" Norrdisk/Res/embedded/norr.disk.img.xz
-          payload="$work/Norrdisk/Res/embedded/norr.disk.img.xz"
+          payload_dir="${RUNNER_TEMP}/norrdisk-payload"
+          mkdir -p "$payload_dir"
+          tar -xzf norrdisk/Norrdisk_src.tgz -C "$payload_dir" Norrdisk/Res/embedded/norr.disk.img.xz
+          payload="$payload_dir/Norrdisk/Res/embedded/norr.disk.img.xz"
           echo "6432379f29aee15d4abbdd7df68dc3f9f1f0bb4c9fd0c7b7bbf2984fb8f1eddf  $payload" | sha256sum -c -
-
-          # pack_standalone.sh accepts only this exact file. It is not in git,
-          # and no script under recipes/ builds it. Do not fetch a prebuilt copy.
-          mkfs_sha="a40481b9907ce26f5d50a83ff53a1fe8e3b0e39173303ac22ec2272f35427c7a"
-          mkfs="${MKFS_EXFAT:-}"
-          if [[ -z "$mkfs" || ! -f "$mkfs" ]]; then
-            echo "Cannot pack Norrdisk.tar.xz."
-            echo "recipes/norrdisk-linux/pack_standalone.sh requires mkfs.exfat sha256 ${mkfs_sha}."
-            echo "That binary is not in the git tree. recipes/ has no build script for it."
-            echo "Sources on hand: upstream/exfatprogs-1.2.9.tar.xz,"
-            echo "upstream/exfatprogs_1.2.9-1+deb13u1.debian.tar.xz (patch windows-compat-use-512-sector-size),"
-            echo "upstream/musl-1.2.6.tar.gz."
-            echo "The shipped file is a stripped static ELF. Its .comment reads: GCC: (Debian 14.2.0-19) 14.2.0."
-            echo "This job does not download that binary and does not pretend to have compiled it."
-            exit 1
-          fi
-          got="$(sha256sum < "$mkfs" | awk '{print $1}')"
-          if [[ "$got" != "$mkfs_sha" ]]; then
-            echo "mkfs.exfat sha mismatch: $got"
-            exit 1
-          fi
           out="${RUNNER_TEMP}/norrdisk-pack"
           mkdir -p "$out"
           bash recipes/norrdisk-linux/pack_standalone.sh \
             --payload "$payload" \
-            --mkfs "$mkfs" \
+            --mkfs "$mkfs_build/mkfs.exfat" \
             --outdir "$out"
           dest="${GITHUB_WORKSPACE}/dist/linux"
           mkdir -p "$dest"
