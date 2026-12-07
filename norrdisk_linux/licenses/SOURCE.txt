@@ -1,0 +1,24 @@
+Norrsticka r21 – Linux-installern (norrdisk_linux). Källkod för medföljande binärer (GPL-2.0 §3 / GPL-3.0 §6):
+
+Alla skeppade GPL-/copyleft-binärer (tool/mkfs.exfat, P2-imagen payload/norr.disk.img.xz och alla dess medlemmar inklusive norr_x86.cpio, GRUB,
+Norr-EFI, norrjump, norr.cpio) och deras motsvarande källkod, patchar och byggrecept listas per binär (sha256) i
+licenses/SOURCE_ARCHIVE.tsv. Källarkivet norrsticka-r21-src.tar.xz tillhandahålls tillsammans med releasen (sha256 c4b8b93bf5b8e44ac16f8883da977e71577f1c5bd0bd26895548136c160b4db7).
+
+Exempel, medföljande exFAT-verktyg:
+  tool/mkfs.exfat  sha256 a40481b9907ce26f5d50a83ff53a1fe8e3b0e39173303ac22ec2272f35427c7a
+  = exfatprogs 1.2.9 med Debian-patch windows-compat-use-512-sector-size (Debian trixie 1.2.9-1+deb13u1)
+    exfatprogs_1.2.9.orig.tar.xz            d9a42197c6ff9e6a8e923789413008e317415cf7a4ab85c486c5ffcaf49ca175
+    exfatprogs_1.2.9-1+deb13u1.debian.tar.xz ad75dfb061804fabe98e7b32cb83d9985a606ab5c5c308939ffc5028316e2c19
+  länkad statiskt mot musl 1.2.6 (MIT)       d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a
+
+Norrdisk.sh självt är källkod (GPL-3.0-or-later).
+Shim/MokManager (P2 EFI/BOOT, inuti P2-imagen):
+  EFI/BOOT/BOOTX64.EFI  1ff3f223c2fcf5b11615d042fcb5674c4651bbbc8505b5b2987d60da0cb65d1a
+  EFI/BOOT/mmx64.efi    1a3687f923d077080fe49feb470e3932c2b1d3fd4c6439123aa0226246a24522
+  = Rocky Linux 9 BaseOS shim-x64-16.1-2.el9.x86_64.rpm 9c30b368dbfb8c73c4c38b61e6a9e11e51eb74094c9953d4dfecf8133e562b2b
+  Källa (BSD-2-Clause-like, ingen GPL-skyldighet, medföljer ändå):
+    shim-16.1-2.el9.src.rpm               244f90932602740116cb28645264491a26fc2049afc0b584b6154827a9dc396e
+    shim-unsigned-x64-16.1-1.el9.src.rpm  37ceec38ad2e3d80f7ea62c5329b8270ce9a14045c487e3910c292a2f18291ac
+
+Fristående startfil: recipes/norrdisk-linux/pack_standalone.sh bygger enfilaren Norrdisk (inbäddad tar.xz med Norrdisk.sh + payload + tool + licenses).
+

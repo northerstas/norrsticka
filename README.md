@@ -31,7 +31,7 @@ Kontrollera nedladdningen med SHA-256, eller med `sha256sum -c SHA256SUMS`.
 ## Kom igång
 
 1. Ladda ner `Norrdisk.exe` (Windows) eller `Norrdisk.tar.xz` (Linux) från Releases och kontrollera SHA-256 enligt listan ovan.
-2. Skriv stickan med `Norrdisk.exe` i Windows. I Linux packar du upp `Norrdisk.tar.xz` och kör `norrdisk_linux/Norrdisk.sh`.
+2. Skriv stickan med `Norrdisk.exe` i Windows. I Linux packar du upp `Norrdisk.tar.xz` och kör `sudo ./Norrdisk` (fristående startfil; fungerar från valfri katalog).
 3. Kopiera dina ISO-filer till Norrsticka-partitionen.
 4. Starta datorn från stickan. Med Secure Boot på visas MokManager första gången. Välj Enroll key from disk, sedan `norrsticka_sb.cer`, och kontrollera att det står CN=Norrsticka Secure Boot.
 
@@ -78,7 +78,7 @@ Verify the download with SHA-256, or with `sha256sum -c SHA256SUMS`.
 ## Getting started
 
 1. Download `Norrdisk.exe` (Windows) or `Norrdisk.tar.xz` (Linux) from Releases and verify SHA-256 against the list above.
-2. Write the stick with `Norrdisk.exe` on Windows. On Linux, unpack `Norrdisk.tar.xz` and run `norrdisk_linux/Norrdisk.sh`.
+2. Write the stick with `Norrdisk.exe` on Windows. On Linux, unpack `Norrdisk.tar.xz` and run `sudo ./Norrdisk` (standalone launcher; works from any directory).
 3. Copy your ISO files to the Norrsticka partition.
 4. Boot the computer from the stick. With Secure Boot on, MokManager appears the first time. Choose Enroll key from disk, then `norrsticka_sb.cer`, and check that it says CN=Norrsticka Secure Boot.
 

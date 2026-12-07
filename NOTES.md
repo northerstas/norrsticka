@@ -10,6 +10,8 @@ its sha256, origin and purpose.
 - `patches/`: Norrsticka changes against the upstream sources (GRUB, EDK2, norrjump, NorrTool, busybox, squashfs-tools).
 - `recipes/`: how `grubx64.efi`, `norr_x64.efi`, `norrtool_64`, `norrjump64.exe` and the tools in `norr_x86.cpio` are built; `recipes/grub/grub.cfg` is `grub/grub.cfg` on P2.
 - `norrdisk/Norrdisk_src.tgz`: complete Windows source for Norrdisk.exe.
+- `norrdisk_linux/`: Linux installer source (`Norrdisk.sh`) and standalone packaging inputs;
+  `recipes/norrdisk-linux/pack_standalone.sh` builds the one-file `Norrdisk` launcher and `Norrdisk.tar.xz`.
 - `cert/`: the public Secure Boot certificate (DER and PEM) that `grubx64.efi` and `norr_x64.efi` are signed with.
 - `verify/`: checksums and configuration used by the recipes.
 
