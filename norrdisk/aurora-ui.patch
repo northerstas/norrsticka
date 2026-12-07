@@ -204,10 +204,10 @@ index 0000000..54e3b47
 +#endif
 diff --git a/Norrdisk/NorrTheme.c b/Norrdisk/NorrTheme.c
 new file mode 100644
-index 0000000..d8893de
+index 0000000..78f3023
 --- /dev/null
 +++ b/Norrdisk/NorrTheme.c
-@@ -0,0 +1,877 @@
+@@ -0,0 +1,886 @@
 +/*
 + * NorrTheme.c
 + *
@@ -1026,6 +1026,15 @@ index 0000000..d8893de
 +        hdc = (HDC)wp;
 +        child = (HWND)lp;
 +        id = GetDlgCtrlID(child);
++        if (msg == WM_CTLCOLORSTATIC &&
++            (id == IDC_STATIC_BRAND || id == IDC_STATIC_EDITION ||
++             id == IDC_STATIC_DEV || id == IDC_STATIC_STATUS))
++        {
++            SetBkMode(hdc, TRANSPARENT);
++            SetTextColor(hdc, TextColorFor(id));
++            *result = (INT_PTR)GetStockObject(HOLLOW_BRUSH);
++            return TRUE;
++        }
 +        SetBkMode(hdc, OPAQUE);
 +        if (msg == WM_CTLCOLORLISTBOX || msg == WM_CTLCOLOREDIT)
 +        {
