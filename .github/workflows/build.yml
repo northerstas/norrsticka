@@ -63,6 +63,8 @@ jobs:
           Convert-NorrTextFile (Join-Path $root "YesDialog.c") $true
           Convert-NorrTextFile (Join-Path $root "PartDialog.c") $true
           Convert-NorrTextFile (Join-Path $root "PhyDrive.c") $false
+          Convert-NorrTextFile (Join-Path $root "Norrdisk.c") $false
+          Convert-NorrTextFile (Join-Path $root "norr_cli.c") $false
           foreach ($mf in @("Norrdisk32.manifest","Norrdisk64.manifest","NorrdiskArm.manifest","NorrdiskArm64.manifest")) {
             Convert-NorrTextFile (Join-Path $root "Res\$mf") $false
           }
@@ -73,6 +75,7 @@ jobs:
           [System.IO.File]::WriteAllText($patchLf, $patchText, $utf8)
           git -C $src apply --whitespace=nowarn $patchLf
           if ($LASTEXITCODE -ne 0) { throw "git apply exit $LASTEXITCODE" }
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "norrdisk\theme\norr_window_bg.jpg") (Join-Path $root "Res\norr_window_bg.jpg") -Force
 
           $proj = Join-Path $src "Norrdisk\Norrdisk.vcxproj"
           if (-not (Test-Path $proj)) { throw "project not found: $proj" }
@@ -124,6 +127,7 @@ jobs:
             '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);'
             '  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);'
             '  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);'
+            '  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'
             '  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);'
             '  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);'
             '  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);'
@@ -232,6 +236,34 @@ jobs:
             throw "English labels did not appear"
           }
           Save-Window $hwnd (Join-Path $shotDir "norrdisk-en.png")
+
+          # Open the gear menu. This is not Install or Update.
+          [void][NorrShot]::SetForegroundWindow($hwnd)
+          $gear = [NorrShot]::GetDlgItem($hwnd, 1062)
+          # Post, do not send: the menu loop blocks until the popup closes.
+          [void][NorrShot]::PostMessage($gear, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+          Start-Sleep -Milliseconds 500
+          $popup = [NorrShot]::FindWindow("#32768", $null)
+          if ($popup -eq [IntPtr]::Zero) { throw "gear menu did not open" }
+          $winRc = New-Object NorrShot+RECT
+          $popRc = New-Object NorrShot+RECT
+          [void][NorrShot]::GetWindowRect($hwnd, [ref]$winRc)
+          [void][NorrShot]::GetWindowRect($popup, [ref]$popRc)
+          $left = [Math]::Min($winRc.L, $popRc.L)
+          $top = [Math]::Min($winRc.T, $popRc.T)
+          $right = [Math]::Max($winRc.R, $popRc.R)
+          $bottom = [Math]::Max($winRc.B, $popRc.B)
+          $mw = $right - $left
+          $mh = $bottom - $top
+          $mbmp = New-Object System.Drawing.Bitmap $mw, $mh
+          $mg = [System.Drawing.Graphics]::FromImage($mbmp)
+          $mg.CopyFromScreen($left, $top, 0, 0, (New-Object System.Drawing.Size $mw, $mh))
+          $mg.Dispose()
+          $menuPath = Join-Path $shotDir "norrdisk-menu.png"
+          $mbmp.Save($menuPath, [System.Drawing.Imaging.ImageFormat]::Png)
+          $mbmp.Dispose()
+          Write-Host "saved $menuPath ${mw}x${mh}"
+          [void][NorrShot]::PostMessage($hwnd, 0x0100, [IntPtr]0x1B, [IntPtr]::Zero)
 
           [void][NorrShot]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
           if (-not $proc.WaitForExit(20000)) {

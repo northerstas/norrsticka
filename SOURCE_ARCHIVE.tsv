@@ -1,18 +1,20 @@
 file	sha256	origin	source
 COPYING	3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986	GNU GPL v3 (licenstext)	licenstext för GPL-3.0
-NOTES.md	f43d41c4cda6f7fe22dbb123e7e4018287ceb3c576dd506d33d8f4c13b2c9223	Norrsticka	beskrivning av källarkivet
+NOTES.md	507b289228e92eda28abc99dfc944f8bb5b860f610fb09684dedc6638fcd8708	Norrsticka	beskrivning av källarkivet
 NOTICE	5bb489fc8525f4eb08e629b857d4b8a85e51147d4dc7eb20cb73afcd196dd4d9	Norrsticka (upphov)	upphovs- och licensnotiser
 cert/norrsticka_sb.cer	4d4245e8b7a368715b1923c6be5814b3dab0834cde32765e7c1ad9793f58b023	Norrsticka (publikt certifikat, DER)	Secure Boot-certifikat CN=Norrsticka Secure Boot, O=Emil (för db/MOK-registrering)
 cert/norrsticka_sb.crt	756fbbce3e317c473dd972a281214d0c00890d5864f75c6166863b931436ae5a	Norrsticka (publikt certifikat, PEM)	samma certifikat i PEM
 norrdisk/Norrdisk_src.tgz	94efd144bbc7c00ec46694d1fb14f934163bcf83d1b7f4485f23f97ed8aa2060	Norrsticka (Windows-källa)	komplett Windows-källa för Norrdisk.exe (P2-pin 71758c1a)
-norrdisk/aurora-ui.patch	8330963c952c0d6086681fe072d874ae50a69981105015edab5ceb6a19152acc	Norrsticka	UI-patch som appliceras pa Norrdisk_src.tgz nar Norrdisk.exe byggs; andrar inte den inbaddade diskavbilden
-norrdisk_linux/Norrdisk.sh	dd0a23821e3cfcab0b07f16ae802ab8b21b789eb027f7373874daecb058721c7	Norrsticka (Linux-källa)	Linux-installerskript (sökvägar relativt skriptet; används även i fristående startfil)
+norrdisk/aurora-ui.patch	675929988798c82a5c033d418c8ab24f17bc3994e8dd62f8f7de4fe1d0140270	Norrsticka	UI-patch som appliceras pa Norrdisk_src.tgz nar Norrdisk.exe byggs; andrar inte den inbaddade diskavbilden
+norrdisk/theme/BACKGROUND.txt	78cca96f33e3aabebf32f3a570bcb45795cdb8eaf5a747b82111baea03c8420f	Norrsticka	provenance for the window background photographs
+norrdisk/theme/norr_window_bg.jpg	3f9ca0c5f070be0d2a1497e95a35469833e1f451092e922d61793aaab998f1fe	Norrsticka	compressed window background, northern lights and frost, embedded in Norrdisk.exe
+norrdisk_linux/Norrdisk.sh	945569251089c59bb905b3f37435f1fb44e06b55a4ad3f550a3108367e3eb8e9	Norrsticka (Linux-källa)	Linux-installerskript (sökvägar relativt skriptet; används även i fristående startfil)
 norrdisk_linux/README.md	2e6724278c744ca50764f734e3ae9c5c0a8e3bd8a385172441c9ec5fdb63be8b	Norrsticka (Linux-källa)	användarinstruktion för Linux Norrdisk / fristående startfil
 norrdisk_linux/licenses/COPYING.GPL-2.exfatprogs	edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6	GPL-2.0 (exfatprogs)	licenstext för medföljande mkfs.exfat
 norrdisk_linux/licenses/COPYING.GPL-3	3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986	GNU GPL v3 (licenstext)	licenstext GPL-3.0
 norrdisk_linux/licenses/COPYRIGHT.musl	b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b	musl (MIT copyright)	upphovstext för musl i mkfs.exfat
 norrdisk_linux/licenses/SOURCE.txt	4950abf1db660c7558827a0730c493f5f8592a659a7711e3a5afa12ec9942ce8	Norrsticka	källhänvisning för Linux-paketets binärer
-norrdisk_linux/licenses/SOURCE_ARCHIVE.tsv	eeb3e9907b9f2722028030a64865f8469baa59d3632dd1a93d0c37022a6109cf	Norrsticka	inventering för Linux-paketets binärer
+norrdisk_linux/licenses/SOURCE_ARCHIVE.tsv	1774a59276b86fe73658be11f9b55b53570ebd4063d34d00ab812f1a097ba718	Norrsticka	inventering för Linux-paketets binärer
 norrdisk_linux/mtoolsrc	296fab025be6e0af3e588cb668097be92ea6c5b7db8ebd2fafff6f2e5228dc9c	Norrsticka (Linux-källa)	mtools-inställningar för P2-medlemskontroll
 norrsticka/REPACK_MAP.upstream-base.tsv	063096967ce6ebef496e4bc28ffde8107c8aae4814d0e2d695d3f7c0f62f26e1	Norrsticka	omdöpta/ändrade filer i delmängden: sökväg, original-sha256, ompackad sha256
 norrsticka/upstream-base-1.1.18-6116894a-subset.tar.xz	8d3fe44bded2ce0c92b570f25853052b425b0630d830ef472a51b209c86ec1bc	uppströmsbas 1.1.18 (commit 6116894a), delmängd, ompackad	original sha256 9e9bba499cf27d62da96462c2e44a40f3b8d0f05347914bc53fdae5894f70795; ompackad med omdöpta sökvägar, norr-namn och engelska kommentarer (se REPACK_MAP)
