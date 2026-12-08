@@ -1,8 +1,8 @@
-Norrsticka v1.0.0 – Linux-installern (norrdisk_linux). Källkod för medföljande binärer (GPL-2.0 §3 / GPL-3.0 §6):
+Norrsticka v1.0.1 – Linux-installern (norrdisk_linux). Källkod för medföljande binärer (GPL-2.0 §3 / GPL-3.0 §6):
 
 Alla skeppade GPL-/copyleft-binärer (tool/mkfs.exfat, P2-imagen payload/norr.disk.img.xz och alla dess medlemmar inklusive norr_x86.cpio, GRUB,
 Norr-EFI, norrjump, norr.cpio) och deras motsvarande källkod, patchar och byggrecept listas per binär (sha256) i
-licenses/SOURCE_ARCHIVE.tsv. Källarkivet norrsticka-v1.0.0-src.tar.xz tillhandahålls tillsammans med releasen (sha256 ebc6f76bb0d8ce2972fb124d400e26e71d721527954097f1e38686a197f8e916).
+licenses/SOURCE_ARCHIVE.tsv. Källarkivet norrsticka-v1.0.1-src.tar.xz tillhandahålls tillsammans med releasen. Dess sha256 finns i SHA256SUMS.
 
 Exempel, medföljande exFAT-verktyg:
   tool/mkfs.exfat  sha256 5f69123a1500cf96ea1ac2e0db8b0ecff15c9de2a69d11f557b6e07cdc196c37

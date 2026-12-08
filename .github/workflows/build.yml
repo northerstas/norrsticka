@@ -6,7 +6,7 @@
 #
 # Norrdisk.exe: MSVC v143, Release|x64, from norrdisk/Norrdisk_src.tgz
 # plus norrdisk/aurora-ui.patch (window, language, version).
-# The project embeds Res/embedded/norr.disk.img.xz (sha256 85ae96d7...).
+# The project embeds Res/embedded/norr.disk.img.xz (sha256 dc6c69c4...).
 # That image is already in the archive. This workflow does not rebuild it
 # and does not sign the boot files inside it.
 #
@@ -535,7 +535,7 @@ jobs:
           mkdir -p "$payload_dir"
           tar -xzf norrdisk/Norrdisk_src.tgz -C "$payload_dir" Norrdisk/Res/embedded/norr.disk.img.xz
           payload="$payload_dir/Norrdisk/Res/embedded/norr.disk.img.xz"
-          echo "85ae96d7a3e394ba2efadfb4a3a85e65fdbdbfe24e7372bd25b5863a6890cd57  $payload" | sha256sum -c -
+          echo "dc6c69c4d55ff1e0b021ab9c9f3d75ed1a324c82d73ac0de40133fb18f5d8c57  $payload" | sha256sum -c -
           out="${RUNNER_TEMP}/norrdisk-pack"
           mkdir -p "$out"
           bash recipes/norrdisk-linux/pack_standalone.sh \
@@ -666,52 +666,32 @@ jobs:
           esac
           src="norrsticka-${tag}-src.tar.xz"
           notes="${RUNNER_TEMP}/release-notes.md"
-          cat > "$notes" << 'EOF'
-          Norrsticka v1.0.0
+          cat > "$notes" << EOF
+          Norrsticka ${tag}
 
-          This release replaces r21 and switches Norrsticka to semantic versioning. The Windows program and the Linux package are built from this tagged source by GitHub Actions. The version shown in the program is 1.0.0.
-
-          Windows
-
-          The main window uses a dark theme. A frost photograph sits in the lower left of the dark plate and fades out across it, with no hard edge. Dialogs use that same background.
-
-          Status text and the percent have their own places. The status text stays on the left. The percent is drawn, right-aligned, inside the progress bar.
-
-          Partition settings show the current choice: exFAT is selected, and aligning partitions to 4 KB is checked. Leaving free space turns on the size field and the drive list beside it.
-
-          The signed boot files are the same files as in r21. This release does not add a new signature.
-
-          Linux
-
-          Unpack Norrdisk.tar.xz and run the Norrdisk launcher. It is a single file and can be started from any directory.
-
-          Testing
-
-          The Windows program was tested by the author, who reported that it looks right and that it works.
-
-          This release does not claim a completed install or a completed USB write. Installation and update were not run, and no stick was written.
+          Fixes the installer failure at /dev/norr on newer dmsetup (LVM2 2.03.35 prints "norr (253:0)"). Tested in QEMU with a Rocky 9 boot ISO and on real hardware with a RHEL-based installer ISO. Tested by the author.
 
           Files
 
           - Norrdisk.exe
           - Norrdisk.tar.xz
           - SHA256SUMS
-          - norrsticka-v1.0.0-src.tar.xz
+          - norrsticka-${tag}-src.tar.xz
 
-          Verify the downloads with sha256sum -c SHA256SUMS. The sums file is produced by the build and will list these files.
+          Verify the downloads with sha256sum -c SHA256SUMS.
 
           License
 
           Norrsticka is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later). See COPYING. Copyright and third-party notices are in NOTICE.
 
-          Corresponding source is this repository at the v1.0.0 tag, and the attached source archive norrsticka-v1.0.0-src.tar.xz.
+          Corresponding source is this repository at the ${tag} tag, and the attached source archive norrsticka-${tag}-src.tar.xz.
           EOF
           # The heredoc above is indented with the workflow script. Strip that
           # indent so the draft body matches the release text.
           sed -i 's/^          //' "$notes"
           gh release create "$tag" \
             --draft \
-            --title "Norrsticka v1.0.0" \
+            --title "Norrsticka ${tag}" \
             --notes-file "$notes" \
             "dist/Norrdisk.exe" \
             "dist/Norrdisk.tar.xz" \

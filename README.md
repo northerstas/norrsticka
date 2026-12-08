@@ -2,7 +2,7 @@
 
 Norrsticka gör ett USB-minne bootbart med plats för så många ISO-bilder stickan rymmer. Kopiera ISO-filerna till Norrsticka-partitionen på minnet och välj vilken du vill starta i menyn.
 
-Aktuell version är v1.0.0. Från den här versionen används semantisk versionsnumrering.
+Aktuell version är v1.0.1. Semantisk versionsnumrering används sedan v1.0.0.
 
 ## Varför Norrsticka finns
 
@@ -27,13 +27,13 @@ Dessa begränsningar är beslutade för att upprätthålla säkerhet och minimer
 
 Författaren har testat programmet. `Norrdisk.exe` är inte kodsignerad, så Windows SmartScreen kan varna.
 
-## Filer i v1.0.0
+## Filer i v1.0.1
 
-Hämta filerna från [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) eller från [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
+Hämta filerna från [v1.0.1](https://github.com/northerstas/norrsticka/releases/tag/v1.0.1) eller från [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
 
 - `Norrdisk.exe`
 - `Norrdisk.tar.xz`
-- `norrsticka-v1.0.0-src.tar.xz`
+- `norrsticka-v1.0.1-src.tar.xz`
 - `SHA256SUMS`
 
 Lägg filerna i samma katalog och kontrollera nedladdningen med:
@@ -48,7 +48,7 @@ Den föregående utgåvan hette r21. Stickor från den utgåvan, eller äldre, v
 
 ## Kom igång
 
-1. Hämta `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.0-src.tar.xz` och `SHA256SUMS` från [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) eller [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
+1. Hämta `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.1-src.tar.xz` och `SHA256SUMS` från [v1.0.1](https://github.com/northerstas/norrsticka/releases/tag/v1.0.1) eller [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
 2. Lägg filerna i samma katalog och kör `sha256sum -c SHA256SUMS`.
 3. I Windows startar du `Norrdisk.exe`. Filen är inte kodsignerad, så SmartScreen kan varna.
 4. I Linux packar du upp `Norrdisk.tar.xz` och kör `sudo ./Norrdisk` (fristående startfil; fungerar från valfri katalog).
@@ -57,7 +57,7 @@ Den föregående utgåvan hette r21. Stickor från den utgåvan, eller äldre, v
 
 ## Bygg om från källkod
 
-Källkodsarkivet är `norrsticka-v1.0.0-src.tar.xz`. Se `NOTES.md` och `SOURCE_ARCHIVE.tsv` i källkodsarkivet. Där finns uppströmskällor, patchar och byggrecept, alla låsta med SHA-256. Ett eget bygge av shim blir osignerat och startar inte med Secure Boot på.
+Källkodsarkivet är `norrsticka-v1.0.1-src.tar.xz`. Se `NOTES.md` och `SOURCE_ARCHIVE.tsv` i källkodsarkivet. Där finns uppströmskällor, patchar och byggrecept, alla låsta med SHA-256. Ett eget bygge av shim blir osignerat och startar inte med Secure Boot på.
 
 ## Licens
 
@@ -69,7 +69,7 @@ Norrsticka är fri programvara under GNU General Public License v3 (GPLv3), se `
 
 Norrsticka makes a USB stick bootable, with room for as many ISO images as the stick can hold. Copy the ISO files to the Norrsticka partition on the stick and choose which one to start from the menu.
 
-The current version is v1.0.0. From this version on, Norrsticka uses semantic versioning.
+The current version is v1.0.1. Semantic versioning has been used since v1.0.0.
 
 ## Why Norrsticka exists
 
@@ -94,13 +94,13 @@ These limitations were chosen to maintain security and minimise the impact on th
 
 The author has tested the program. `Norrdisk.exe` is not code-signed, so Windows SmartScreen may warn.
 
-## Files in v1.0.0
+## Files in v1.0.1
 
-Download the files from [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) or from the [latest release](https://github.com/northerstas/norrsticka/releases/latest).
+Download the files from [v1.0.1](https://github.com/northerstas/norrsticka/releases/tag/v1.0.1) or from the [latest release](https://github.com/northerstas/norrsticka/releases/latest).
 
 - `Norrdisk.exe`
 - `Norrdisk.tar.xz`
-- `norrsticka-v1.0.0-src.tar.xz`
+- `norrsticka-v1.0.1-src.tar.xz`
 - `SHA256SUMS`
 
 Put the files in the same directory and verify the download with:
@@ -115,7 +115,7 @@ The previous release was called r21. Sticks from that release, or older, are sho
 
 ## Getting started
 
-1. Download `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.0-src.tar.xz` and `SHA256SUMS` from [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) or the [latest release](https://github.com/northerstas/norrsticka/releases/latest).
+1. Download `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.1-src.tar.xz` and `SHA256SUMS` from [v1.0.1](https://github.com/northerstas/norrsticka/releases/tag/v1.0.1) or the [latest release](https://github.com/northerstas/norrsticka/releases/latest).
 2. Put the files in the same directory and run `sha256sum -c SHA256SUMS`.
 3. On Windows, start `Norrdisk.exe`. The file is not code-signed, so SmartScreen may warn.
 4. On Linux, unpack `Norrdisk.tar.xz` and run `sudo ./Norrdisk` (standalone launcher; works from any directory).
@@ -124,7 +124,7 @@ The previous release was called r21. Sticks from that release, or older, are sho
 
 ## Rebuild from source
 
-The source archive is `norrsticka-v1.0.0-src.tar.xz`. See `NOTES.md` and `SOURCE_ARCHIVE.tsv` in the source archive. They list upstream sources, patches and build recipes, all pinned with SHA-256. A shim you build yourself is unsigned and will not start with Secure Boot on.
+The source archive is `norrsticka-v1.0.1-src.tar.xz`. See `NOTES.md` and `SOURCE_ARCHIVE.tsv` in the source archive. They list upstream sources, patches and build recipes, all pinned with SHA-256. A shim you build yourself is unsigned and will not start with Secure Boot on.
 
 ## License
 

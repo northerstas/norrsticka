@@ -1,6 +1,6 @@
-# Norrsticka v1.0.0 - source archive
+# Norrsticka v1.0.1 - source archive
 
-This archive contains the corresponding source for every GPL/copyleft binary shipped with Norrsticka v1.0.0
+This archive contains the corresponding source for every GPL/copyleft binary shipped with Norrsticka v1.0.1
 (Norrdisk.exe, Norrdisk.tar.xz and the P2 image `norr.disk.img.xz` with all its members), together with
 patches, build recipes and the upstream tarballs they apply to. `SOURCE_ARCHIVE.tsv` lists every file with
 its sha256, origin and purpose.
@@ -12,7 +12,7 @@ its sha256, origin and purpose.
 - `recipes/`: how `grubx64.efi`, `norr_x64.efi`, `norrtool_64`, `norrjump64.exe` and the tools in `norr_x86.cpio` are built; `recipes/grub/grub.cfg` is `grub/grub.cfg` on P2.
 - `norrdisk/Norrdisk_src.tgz`: complete Windows source for Norrdisk.exe.
   `norrdisk/aurora-ui.patch` is applied on top of that tarball when `Norrdisk.exe` is built.
-  `recipes/p2/replace_unsigned_grub_cfg.sh` replaces only the unsigned `grub/grub.cfg` inside the embedded P2 image (`NORR_VERSION` 1.0.0). The signed EFI files are unchanged.
+  `recipes/p2/replace_unsigned_grub_cfg.sh` replaces only the unsigned `grub/grub.cfg` inside the embedded P2 image (`NORR_VERSION` 1.0.1). The signed EFI files are unchanged.
 - `norrdisk/theme/norr_window_bg.jpg`: window background. Emil Nordlund supplied the frost photograph. The speckles sit in the lower-left of the dark plate (#16191d) and fade out, with no hard edge and no green northern-lights bands. See `norrdisk/theme/BACKGROUND.txt`. They are not the menu theme files.
 - `norrdisk_linux/`: Linux installer source (`Norrdisk.sh`) and standalone packaging inputs;
   `recipes/norrdisk-linux/pack_standalone.sh` builds the one-file `Norrdisk` launcher and `Norrdisk.tar.xz`.

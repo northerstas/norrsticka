@@ -2312,10 +2312,10 @@ index 0000000..14c891a
 + * The numeric resource is four parts because the Windows version resource requires it.
 + * Keep NORR_VERSION_STR and NORR_VERSION_WSTR identical.
 + */
-+#define NORR_VERSION_RC    1,0,0,0
-+#define NORR_VERSION_STR   "1.0.0"
++#define NORR_VERSION_RC    1,0,1,0
++#define NORR_VERSION_STR   "1.0.1"
 +#ifndef RC_INVOKED
-+#define NORR_VERSION_WSTR  L"1.0.0"
++#define NORR_VERSION_WSTR  L"1.0.1"
 +#endif
 +
 +#endif
@@ -2341,7 +2341,7 @@ index 3580406..e44619a 100644
  
  /* ---- Norrdisk (Norrsticka) ---- */
 -#define NORR_P2_IMG_SHA256 "71758c1a42fd3141b91071fd6b7907f2a4b8617c87e80b48b7ca648790abbd2e"
-+#define NORR_P2_IMG_SHA256 "4201a3baaaa2dc322079354064097b00dca0923acedfe64105e29f6c85555294"
++#define NORR_P2_IMG_SHA256 "9d38383328b5556f525bcbd2172546ab6c43fd32b6676b880039ea8626a2a786"
  #define NORR_P2_LABEL "NORREFI"
  #define NORR_P2_SERIAL 0x4E4F5252
  #define NORR_P1_LABEL_A "Norrsticka"
@@ -2730,7 +2730,7 @@ index e1e1dc2..3eefcb9 100644
 @@ -1 +1 @@
 -1.0.0.3
 \ No newline at end of file
-+1.0.0
++1.0.1
 diff --git a/Norrdisk/Utility.c b/Norrdisk/Utility.c
 index 6fc30af..624ec8b 100644
 --- a/Norrdisk/Utility.c

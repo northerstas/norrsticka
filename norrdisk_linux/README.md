@@ -1,8 +1,8 @@
 # Norrdisk (Linux)
 
-Den här filen följer med Norrsticka v1.0.0. Hämta utgåvan från [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) eller [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
+Den här filen följer med Norrsticka v1.0.1. Hämta utgåvan från [v1.0.1](https://github.com/northerstas/norrsticka/releases/tag/v1.0.1) eller [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
 
-Filerna är `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.0-src.tar.xz` och `SHA256SUMS`. Lägg dem i samma katalog och kör `sha256sum -c SHA256SUMS`.
+Filerna är `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.1-src.tar.xz` och `SHA256SUMS`. Lägg dem i samma katalog och kör `sha256sum -c SHA256SUMS`.
 
 Författaren har testat programmet. `Norrdisk.exe` är inte kodsignerad, så Windows SmartScreen kan varna.
 
@@ -59,9 +59,9 @@ Se `licenses/SOURCE.txt` (ingår i den fristående startfilen och packas upp vid
 
 # Norrdisk (Linux, English)
 
-This file is part of Norrsticka v1.0.0. Download the release from [v1.0.0](https://github.com/northerstas/norrsticka/releases/tag/v1.0.0) or the [latest release](https://github.com/northerstas/norrsticka/releases/latest).
+This file is part of Norrsticka v1.0.1. Download the release from [v1.0.1](https://github.com/northerstas/norrsticka/releases/tag/v1.0.1) or the [latest release](https://github.com/northerstas/norrsticka/releases/latest).
 
-The files are `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.0-src.tar.xz` and `SHA256SUMS`. Put them in the same directory and run `sha256sum -c SHA256SUMS`.
+The files are `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.1-src.tar.xz` and `SHA256SUMS`. Put them in the same directory and run `sha256sum -c SHA256SUMS`.
 
 The author has tested the program. `Norrdisk.exe` is not code-signed, so Windows SmartScreen may warn.
 
