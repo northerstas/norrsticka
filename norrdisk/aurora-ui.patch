@@ -227,9 +227,309 @@ index 0000000..7fd6c21
 +const WCHAR *NorrStatusLine(int state);
 +
 +#endif
+diff --git a/Norrdisk/NorrPaths.c b/Norrdisk/NorrPaths.c
+new file mode 100644
+index 0000000..5a77f61
+--- /dev/null
++++ b/Norrdisk/NorrPaths.c
+@@ -0,0 +1,246 @@
++/*
++ * NorrPaths.c
++ *
++ * Copyright (C) 2026 Emil Nordlund
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include <Windows.h>
++#include <ShlObj.h>
++#include <KnownFolders.h>
++#include "NorrPaths.h"
++
++#define NORR_PATH_CCH 1024
++
++static WCHAR g_data_dir[NORR_PATH_CCH];
++static WCHAR g_cfg_write_w[NORR_PATH_CCH];
++static WCHAR g_cfg_read_w[NORR_PATH_CCH];
++static CHAR g_cfg_write_a[NORR_PATH_CCH * 3];
++static CHAR g_cfg_read_a[NORR_PATH_CCH * 3];
++static WCHAR g_log_w[NORR_PATH_CCH];
++static CHAR g_log_a[NORR_PATH_CCH * 3];
++static WCHAR g_cli_log_w[NORR_PATH_CCH];
++static CHAR g_cli_log_a[NORR_PATH_CCH * 3];
++static WCHAR g_cli_percent_w[NORR_PATH_CCH];
++static CHAR g_cli_percent_a[NORR_PATH_CCH * 3];
++static WCHAR g_cli_done_w[NORR_PATH_CCH];
++static CHAR g_cli_done_a[NORR_PATH_CCH * 3];
++static BOOL g_paths_ready = FALSE;
++
++static void WideToAcp(const WCHAR *Wide, CHAR *Ansi, size_t AnsiCch)
++{
++    Ansi[0] = 0;
++    if (!Wide || !Wide[0] || AnsiCch == 0)
++    {
++        return;
++    }
++    if (WideCharToMultiByte(CP_ACP, 0, Wide, -1, Ansi, (int)AnsiCch, NULL, NULL) <= 0)
++    {
++        Ansi[0] = 0;
++    }
++}
++
++static BOOL JoinPath(WCHAR *Out, size_t OutCch, const WCHAR *Dir, const WCHAR *Leaf)
++{
++    size_t n;
++
++    if (!Out || OutCch == 0 || !Dir || !Dir[0] || !Leaf)
++    {
++        return FALSE;
++    }
++
++    n = wcslen(Dir);
++    if (n > 0 && (Dir[n - 1] == L'\\' || Dir[n - 1] == L'/'))
++    {
++        return swprintf_s(Out, OutCch, L"%s%s", Dir, Leaf) >= 0;
++    }
++    return swprintf_s(Out, OutCch, L"%s\\%s", Dir, Leaf) >= 0;
++}
++
++static BOOL DirExists(const WCHAR *Path)
++{
++    DWORD attr = GetFileAttributesW(Path);
++    return (attr != INVALID_FILE_ATTRIBUTES) && (attr & FILE_ATTRIBUTE_DIRECTORY);
++}
++
++static BOOL FileExists(const WCHAR *Path)
++{
++    DWORD attr = GetFileAttributesW(Path);
++    return (attr != INVALID_FILE_ATTRIBUTES) && !(attr & FILE_ATTRIBUTE_DIRECTORY);
++}
++
++static BOOL EnsureDir(const WCHAR *Path)
++{
++    if (CreateDirectoryW(Path, NULL))
++    {
++        return TRUE;
++    }
++    if (GetLastError() != ERROR_ALREADY_EXISTS)
++    {
++        return FALSE;
++    }
++    return DirExists(Path);
++}
++
++static BOOL ResolveLocalAppData(WCHAR *Out, DWORD OutCch)
++{
++    PWSTR known = NULL;
++    HRESULT hr;
++
++    hr = SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, NULL, &known);
++    if (SUCCEEDED(hr) && known && known[0])
++    {
++        wcsncpy_s(Out, OutCch, known, _TRUNCATE);
++        CoTaskMemFree(known);
++        return Out[0] != 0;
++    }
++    if (known)
++    {
++        CoTaskMemFree(known);
++    }
++
++    if (GetEnvironmentVariableW(L"LOCALAPPDATA", Out, OutCch) > 0 && Out[0])
++    {
++        return TRUE;
++    }
++    Out[0] = 0;
++    return FALSE;
++}
++
++static BOOL TryDataRoot(const WCHAR *Root)
++{
++    WCHAR dir[NORR_PATH_CCH];
++
++    if (!Root || !Root[0])
++    {
++        return FALSE;
++    }
++    if (!JoinPath(dir, NORR_PATH_CCH, Root, L"Norrsticka"))
++    {
++        return FALSE;
++    }
++    if (!EnsureDir(dir))
++    {
++        return FALSE;
++    }
++    wcsncpy_s(g_data_dir, NORR_PATH_CCH, dir, _TRUNCATE);
++    return g_data_dir[0] != 0;
++}
++
++static void FillLeafPaths(void)
++{
++    JoinPath(g_cfg_write_w, NORR_PATH_CCH, g_data_dir, L"Norrdisk.ini");
++    JoinPath(g_log_w, NORR_PATH_CCH, g_data_dir, L"log.txt");
++    JoinPath(g_cli_log_w, NORR_PATH_CCH, g_data_dir, L"cli_log.txt");
++    JoinPath(g_cli_percent_w, NORR_PATH_CCH, g_data_dir, L"cli_percent.txt");
++    JoinPath(g_cli_done_w, NORR_PATH_CCH, g_data_dir, L"cli_done.txt");
++    wcsncpy_s(g_cfg_read_w, NORR_PATH_CCH, g_cfg_write_w, _TRUNCATE);
++
++    WideToAcp(g_cfg_write_w, g_cfg_write_a, sizeof(g_cfg_write_a));
++    WideToAcp(g_cfg_read_w, g_cfg_read_a, sizeof(g_cfg_read_a));
++    WideToAcp(g_log_w, g_log_a, sizeof(g_log_a));
++    WideToAcp(g_cli_log_w, g_cli_log_a, sizeof(g_cli_log_a));
++    WideToAcp(g_cli_percent_w, g_cli_percent_a, sizeof(g_cli_percent_a));
++    WideToAcp(g_cli_done_w, g_cli_done_a, sizeof(g_cli_done_a));
++}
++
++BOOL NorrInitDataPaths(void)
++{
++    WCHAR local[NORR_PATH_CCH];
++    WCHAR temp[NORR_PATH_CCH];
++
++    if (g_paths_ready)
++    {
++        return g_data_dir[0] != 0;
++    }
++
++    g_data_dir[0] = 0;
++    local[0] = 0;
++    temp[0] = 0;
++
++    if (ResolveLocalAppData(local, NORR_PATH_CCH))
++    {
++        TryDataRoot(local);
++    }
++
++    if (!g_data_dir[0])
++    {
++        if (GetTempPathW(NORR_PATH_CCH, temp) > 0 && temp[0])
++        {
++            TryDataRoot(temp);
++        }
++        else if (GetEnvironmentVariableW(L"TEMP", temp, NORR_PATH_CCH) > 0 && temp[0])
++        {
++            TryDataRoot(temp);
++        }
++        else if (GetEnvironmentVariableW(L"TMP", temp, NORR_PATH_CCH) > 0 && temp[0])
++        {
++            TryDataRoot(temp);
++        }
++    }
++
++    if (g_data_dir[0])
++    {
++        FillLeafPaths();
++    }
++
++    g_paths_ready = TRUE;
++    return g_data_dir[0] != 0;
++}
++
++void NorrBindLegacyCfg(const WCHAR *ExeDir)
++{
++    WCHAR old_ini[NORR_PATH_CCH];
++
++    if (!g_paths_ready)
++    {
++        NorrInitDataPaths();
++    }
++    if (!g_cfg_write_w[0])
++    {
++        return;
++    }
++
++    if (FileExists(g_cfg_write_w))
++    {
++        wcsncpy_s(g_cfg_read_w, NORR_PATH_CCH, g_cfg_write_w, _TRUNCATE);
++        WideToAcp(g_cfg_read_w, g_cfg_read_a, sizeof(g_cfg_read_a));
++        return;
++    }
++
++    if (ExeDir && ExeDir[0] && JoinPath(old_ini, NORR_PATH_CCH, ExeDir, L"Norrdisk.ini") && FileExists(old_ini))
++    {
++        /* Read the old file once. Writes still go to the new path. */
++        wcsncpy_s(g_cfg_read_w, NORR_PATH_CCH, old_ini, _TRUNCATE);
++        WideToAcp(g_cfg_read_w, g_cfg_read_a, sizeof(g_cfg_read_a));
++        return;
++    }
++
++    wcsncpy_s(g_cfg_read_w, NORR_PATH_CCH, g_cfg_write_w, _TRUNCATE);
++    WideToAcp(g_cfg_read_w, g_cfg_read_a, sizeof(g_cfg_read_a));
++}
++
++const WCHAR *NorrCfgIniReadPathW(void) { return g_cfg_read_w; }
++const CHAR *NorrCfgIniReadPathA(void) { return g_cfg_read_a; }
++const WCHAR *NorrCfgIniWritePathW(void) { return g_cfg_write_w; }
++const CHAR *NorrCfgIniWritePathA(void) { return g_cfg_write_a; }
++const WCHAR *NorrFileLogPathW(void) { return g_log_w; }
++const CHAR *NorrFileLogPathA(void) { return g_log_a; }
++const WCHAR *NorrCliLogPathW(void) { return g_cli_log_w; }
++const CHAR *NorrCliLogPathA(void) { return g_cli_log_a; }
++const WCHAR *NorrCliPercentPathW(void) { return g_cli_percent_w; }
++const CHAR *NorrCliPercentPathA(void) { return g_cli_percent_a; }
++const WCHAR *NorrCliDonePathW(void) { return g_cli_done_w; }
++const CHAR *NorrCliDonePathA(void) { return g_cli_done_a; }
+diff --git a/Norrdisk/NorrPaths.h b/Norrdisk/NorrPaths.h
+new file mode 100644
+index 0000000..3914a6b
+--- /dev/null
++++ b/Norrdisk/NorrPaths.h
+@@ -0,0 +1,42 @@
++/*
++ * NorrPaths.h
++ *
++ * Copyright (C) 2026 Emil Nordlund
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful, but
++ * WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef NORR_PATHS_H
++#define NORR_PATHS_H
++
++#include <Windows.h>
++
++BOOL NorrInitDataPaths(void);
++void NorrBindLegacyCfg(const WCHAR *ExeDir);
++
++const WCHAR *NorrCfgIniReadPathW(void);
++const CHAR *NorrCfgIniReadPathA(void);
++const WCHAR *NorrCfgIniWritePathW(void);
++const CHAR *NorrCfgIniWritePathA(void);
++
++const WCHAR *NorrFileLogPathW(void);
++const CHAR *NorrFileLogPathA(void);
++const WCHAR *NorrCliLogPathW(void);
++const CHAR *NorrCliLogPathA(void);
++const WCHAR *NorrCliPercentPathW(void);
++const CHAR *NorrCliPercentPathA(void);
++const WCHAR *NorrCliDonePathW(void);
++const CHAR *NorrCliDonePathA(void);
++
++#endif
 diff --git a/Norrdisk/NorrTheme.c b/Norrdisk/NorrTheme.c
 new file mode 100644
-index 0000000..f9759a7
+index 0000000..eb38cbe
 --- /dev/null
 +++ b/Norrdisk/NorrTheme.c
 @@ -0,0 +1,2038 @@
@@ -2300,7 +2600,7 @@ index 0000000..ad3878f
 +#endif
 diff --git a/Norrdisk/NorrVersion.h b/Norrdisk/NorrVersion.h
 new file mode 100644
-index 0000000..14c891a
+index 0000000..ee4968f
 --- /dev/null
 +++ b/Norrdisk/NorrVersion.h
 @@ -0,0 +1,15 @@
@@ -2320,10 +2620,37 @@ index 0000000..14c891a
 +
 +#endif
 diff --git a/Norrdisk/Norrdisk.c b/Norrdisk/Norrdisk.c
-index ffb1b23..7cb05a3 100644
+index ffb1b23..6380b50 100644
 --- a/Norrdisk/Norrdisk.c
 +++ b/Norrdisk/Norrdisk.c
-@@ -405,7 +405,7 @@ static int FilterPhysicalDrive(PHY_DRIVE_INFO *pDriveList, DWORD DriveCount)
+@@ -34,7 +34,6 @@ int g_WriteImage = 0;
+ int ParseCmdLineOption(LPSTR lpCmdLine)
+ {
+     int i;
+-    char cfgfile[MAX_PATH];
+ 
+     if (lpCmdLine && lpCmdLine[0])
+     {
+@@ -58,15 +57,13 @@ int ParseCmdLineOption(LPSTR lpCmdLine)
+         }
+     }
+ 
+-    GetCurrentDirectoryA(sizeof(cfgfile), cfgfile);
+-    strcat_s(cfgfile, sizeof(cfgfile), "\\Norrdisk.ini");
+-
+-    if (0 == GetPrivateProfileIntA("Filter", "USB", 1, cfgfile))
++    /* Settings live in the per-user data folder, never next to the exe. */
++    if (0 == GetPrivateProfileIntW(L"Filter", L"USB", 1, NorrCfgIniReadPathW()))
+     {
+         g_FilterUSB = 0;
+     }
+ 
+-    if (1 == GetPrivateProfileIntA("Operation", "Force", 0, cfgfile))
++    if (1 == GetPrivateProfileIntW(L"Operation", L"Force", 0, NorrCfgIniReadPathW()))
+     {
+         g_ForceOperation = 1;
+     }
+@@ -405,7 +402,7 @@ static int FilterPhysicalDrive(PHY_DRIVE_INFO *pDriveList, DWORD DriveCount)
              CurDrive->PartStyle = (MBR.PartTbl[0].FsFlag == 0xEE) ? 1 : 0;
              CurDrive->Part2GPTAttr = Part2GPTAttr;
              GetNorrVerInPhyDrive(CurDrive, Part2StartSector, CurDrive->NorrVersion, sizeof(CurDrive->NorrVersion), &(CurDrive->SecureBootSupport));
@@ -2333,10 +2660,23 @@ index ffb1b23..7cb05a3 100644
              GetNorrFsNameInPhyDrive(CurDrive);
  
 diff --git a/Norrdisk/Norrdisk.h b/Norrdisk/Norrdisk.h
-index 3580406..e44619a 100644
+index 3580406..1705da5 100644
 --- a/Norrdisk/Norrdisk.h
 +++ b/Norrdisk/Norrdisk.h
-@@ -52,7 +52,7 @@ typedef enum NORR_FS
+@@ -22,6 +22,7 @@
+ #define __NORR2DISK_H__
+ 
+ #include <stdio.h>
++#include "NorrPaths.h"
+ 
+ typedef enum NORR_FS
+ {
+@@ -48,20 +49,20 @@ typedef enum NORR_FS
+ #define NORR_FILE_BOOT_IMG    "boot\\boot.img"
+ #define NORR_FILE_STG1_IMG    "boot\\core.img.xz"
+ #define NORR_FILE_DISK_IMG    "norr\\norr.disk.img.xz"
+-#define NORR_FILE_LOG         "log.txt"
++#define NORR_FILE_LOG         NorrFileLogPathA()
  #define NORR_FILE_VERSION     "norr\\version"
  
  /* ---- Norrdisk (Norrsticka) ---- */
@@ -2345,7 +2685,19 @@ index 3580406..e44619a 100644
  #define NORR_P2_LABEL "NORREFI"
  #define NORR_P2_SERIAL 0x4E4F5252
  #define NORR_P1_LABEL_A "Norrsticka"
-@@ -255,6 +255,8 @@ BOOL IsNorrRuntimeAssetAvailable(const CHAR *FileName);
+ int NorrVerifyAndPatchP2(BYTE **chunks, BOOL split, UINT64 Part2StartSector);
+ void NorrFillMbrEntry(BYTE *entry16, BYTE active, BYTE type, UINT32 start, UINT32 count);
+ 
+-#define NORR_CLI_LOG          "cli_log.txt"
+-#define NORR_CLI_PERCENT      "cli_percent.txt"
+-#define NORR_CLI_DONE         "cli_done.txt"
++#define NORR_CLI_LOG          NorrCliLogPathA()
++#define NORR_CLI_PERCENT      NorrCliPercentPathA()
++#define NORR_CLI_DONE         NorrCliDonePathA()
+ 
+ 
+ #define DRIVE_ACCESS_TIMEOUT        15000		// How long we should retry drive access (in ms)
+@@ -255,6 +256,8 @@ BOOL IsNorrRuntimeAssetAvailable(const CHAR *FileName);
  void DumpWindowsVersion(void);
  const CHAR* GetLocalNorrVersion(void);
  const CHAR* ParseNorrVersionFromString(CHAR *Buf);
@@ -2355,7 +2707,7 @@ index 3580406..e44619a 100644
  const CHAR * GetBusTypeString(STORAGE_BUS_TYPE Type);
  int NorrGetLocalBootImg(MBR_HEAD *pMBR);
 diff --git a/Norrdisk/Norrdisk.rc b/Norrdisk/Norrdisk.rc
-index 59faad8..cbb0acb 100644
+index 59faad8..72dacc5 100644
 --- a/Norrdisk/Norrdisk.rc
 +++ b/Norrdisk/Norrdisk.rc
 @@ -1,6 +1,8 @@
@@ -2407,7 +2759,7 @@ index 59faad8..cbb0acb 100644
          END
      END
      BLOCK "VarFileInfo"
-@@ -107,42 +110,45 @@ END
+@@ -107,44 +110,47 @@ END
  // Dialog
  //
  
@@ -2480,19 +2832,9 @@ index 59faad8..cbb0acb 100644
 +    EDITTEXT        IDC_EDIT_RESERVE_SPACE_VAL,12,82,132,14,ES_AUTOHSCROLL | ES_NUMBER
 +    COMBOBOX        IDC_COMBO_SPACE_UNIT,160,82,82,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
      GROUPBOX        "",IDC_STATIC_XX,3,79,264,24,BS_LEFT
-@@ -149,24 +155,24 @@ BEGIN
      GROUPBOX        "",IDC_STATIC_X4,136,79,131,24,BS_LEFT
      GROUPBOX        "",IDC_STATIC_ALIGN_4KB,3,104,264,23
-     CONTROL         "Align partitions with 4KB",IDC_CHECK_PART_ALIGN_4KB,
-                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,112,248,10
-     GROUPBOX        "File System For Norrsticka Partition",IDC_NORR_PART_FS,3,6,264,49
-     CONTROL         "exFAT",IDC_RADIO1,"Button",BS_AUTORADIOBUTTON | WS_GROUP,80,21,36,10
-     CONTROL         "NTFS",IDC_RADIO2,"Button",BS_AUTORADIOBUTTON,128,21,32,10
-     CONTROL         "FAT32",IDC_RADIO3,"Button",BS_AUTORADIOBUTTON,171,21,36,10
-     CONTROL         "UDF",IDC_RADIO4,"Button",BS_AUTORADIOBUTTON,217,21,28,10
-     COMBOBOX        IDC_COMBO_CLUSTER_SIZE,79,36,163,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-     LTEXT           "File System",IDC_STATIC_PART_FS_TITLE,12,23,62,8
-     LTEXT           "Cluster Size",IDC_STATIC_PART_CLUSTER,12,38,64,8
+@@ -161,12 +167,12 @@ BEGIN
  END
  
  IDD_DIALOG3 DIALOGEX 0, 0, 267, 119
@@ -2519,37 +2861,42 @@ index 59faad8..cbb0acb 100644
          MENUITEM "XXX",                         ID_LANGUAGE_XXX
      END
 diff --git a/Norrdisk/Norrdisk.vcxproj b/Norrdisk/Norrdisk.vcxproj
-index b03ddaf..ff8a87e 100644
+index b03ddaf..d9dfc3b 100644
 --- a/Norrdisk/Norrdisk.vcxproj
 +++ b/Norrdisk/Norrdisk.vcxproj
-@@ -365,6 +365,8 @@
+@@ -365,6 +365,9 @@
      <ClCompile Include="ff14\source\ffsystem.c" />
      <ClCompile Include="ff14\source\ffunicode.c" />
      <ClCompile Include="Language.c" />
 +    <ClCompile Include="NorrLang.c" />
++    <ClCompile Include="NorrPaths.c" />
 +    <ClCompile Include="NorrTheme.c" />
      <ClCompile Include="PartDialog.c" />
      <ClCompile Include="PhyDrive.c" />
      <ClCompile Include="process.c" />
-@@ -394,6 +396,9 @@
+@@ -394,6 +397,10 @@
      <ClInclude Include="ff14\source\ff.h" />
      <ClInclude Include="ff14\source\ffconf.h" />
      <ClInclude Include="Language.h" />
 +    <ClInclude Include="NorrLang.h" />
++    <ClInclude Include="NorrPaths.h" />
 +    <ClInclude Include="NorrTheme.h" />
 +    <ClInclude Include="NorrVersion.h" />
      <ClInclude Include="process.h" />
      <ClInclude Include="resource.h" />
      <ClInclude Include="Norrdisk.h" />
 diff --git a/Norrdisk/Norrdisk.vcxproj.filters b/Norrdisk/Norrdisk.vcxproj.filters
-index 53f269c..7b4a116 100644
+index 53f269c..3ef314f 100644
 --- a/Norrdisk/Norrdisk.vcxproj.filters
 +++ b/Norrdisk/Norrdisk.vcxproj.filters
-@@ -24,6 +24,12 @@
+@@ -24,6 +24,15 @@
      <ClCompile Include="Language.c">
        <Filter>Source Files</Filter>
      </ClCompile>
 +    <ClCompile Include="NorrLang.c">
++      <Filter>Source Files</Filter>
++    </ClCompile>
++    <ClCompile Include="NorrPaths.c">
 +      <Filter>Source Files</Filter>
 +    </ClCompile>
 +    <ClCompile Include="NorrTheme.c">
@@ -2558,11 +2905,14 @@ index 53f269c..7b4a116 100644
      <ClCompile Include="PhyDrive.c">
        <Filter>Source Files</Filter>
      </ClCompile>
-@@ -110,6 +116,15 @@
+@@ -110,6 +119,18 @@
      <ClInclude Include="Language.h">
        <Filter>Header Files</Filter>
      </ClInclude>
 +    <ClInclude Include="NorrLang.h">
++      <Filter>Header Files</Filter>
++    </ClInclude>
++    <ClInclude Include="NorrPaths.h">
 +      <Filter>Header Files</Filter>
 +    </ClInclude>
 +    <ClInclude Include="NorrTheme.h">
@@ -2652,7 +3002,7 @@ index ac0b164..c8f9ec4 100644
          else
          {
 diff --git a/Norrdisk/Res/Norrdisk32.manifest b/Norrdisk/Res/Norrdisk32.manifest
-index 8e218b9..11105e3 100644
+index 000b7ed..b3ec1e6 100644
 --- a/Norrdisk/Res/Norrdisk32.manifest
 +++ b/Norrdisk/Res/Norrdisk32.manifest
 @@ -35,4 +35,11 @@
@@ -2670,7 +3020,7 @@ index 8e218b9..11105e3 100644
 +</assembly>
 \ No newline at end of file
 diff --git a/Norrdisk/Res/Norrdisk64.manifest b/Norrdisk/Res/Norrdisk64.manifest
-index d99a5cc..8e3d28b 100644
+index d03a877..72090e1 100644
 --- a/Norrdisk/Res/Norrdisk64.manifest
 +++ b/Norrdisk/Res/Norrdisk64.manifest
 @@ -35,4 +35,11 @@
@@ -2688,7 +3038,7 @@ index d99a5cc..8e3d28b 100644
 +</assembly>
 \ No newline at end of file
 diff --git a/Norrdisk/Res/NorrdiskArm.manifest b/Norrdisk/Res/NorrdiskArm.manifest
-index 91295f0..0e8dbd3 100644
+index 030e868..d0ca81f 100644
 --- a/Norrdisk/Res/NorrdiskArm.manifest
 +++ b/Norrdisk/Res/NorrdiskArm.manifest
 @@ -35,4 +35,11 @@
@@ -2706,7 +3056,7 @@ index 91295f0..0e8dbd3 100644
 +</assembly>
 \ No newline at end of file
 diff --git a/Norrdisk/Res/NorrdiskArm64.manifest b/Norrdisk/Res/NorrdiskArm64.manifest
-index a8b9b68..d67d2da 100644
+index b36417c..e35179a 100644
 --- a/Norrdisk/Res/NorrdiskArm64.manifest
 +++ b/Norrdisk/Res/NorrdiskArm64.manifest
 @@ -35,4 +35,11 @@
@@ -2724,7 +3074,7 @@ index a8b9b68..d67d2da 100644
 +</assembly>
 \ No newline at end of file
 diff --git a/Norrdisk/Res/embedded/version.txt b/Norrdisk/Res/embedded/version.txt
-index e1e1dc2..3eefcb9 100644
+index e1e1dc2..7dea76e 100644
 --- a/Norrdisk/Res/embedded/version.txt
 +++ b/Norrdisk/Res/embedded/version.txt
 @@ -1 +1 @@
@@ -2732,7 +3082,7 @@ index e1e1dc2..3eefcb9 100644
 \ No newline at end of file
 +1.0.1
 diff --git a/Norrdisk/Utility.c b/Norrdisk/Utility.c
-index 6fc30af..624ec8b 100644
+index 6fc30af..daf5cc2 100644
 --- a/Norrdisk/Utility.c
 +++ b/Norrdisk/Utility.c
 @@ -21,6 +21,7 @@
@@ -2743,6 +3093,43 @@ index 6fc30af..624ec8b 100644
  #include "resource.h"
  
  void TraceOut(const char *Fmt, ...)
+@@ -34,7 +35,7 @@ void TraceOut(const char *Fmt, ...)
+     Len += vsnprintf_s(szBuf + Len, sizeof(szBuf)-Len, sizeof(szBuf)-Len, Fmt, Arg);
+     va_end(Arg);
+ 
+-    fopen_s(&File, NORR_FILE_LOG, "a+");
++    _wfopen_s(&File, NorrFileLogPathW(), L"a+");
+     if (File)
+     {
+         fwrite(szBuf, 1, Len, File);
+@@ -66,11 +67,11 @@ void LogFlush(void)
+ 
+     if (g_CLI_Mode)
+     {
+-        fopen_s(&File, NORR_CLI_LOG, "a+");
++        _wfopen_s(&File, NorrCliLogPathW(), L"a+");
+     }
+     else
+     {
+-        fopen_s(&File, NORR_FILE_LOG, "a+");
++        _wfopen_s(&File, NorrFileLogPathW(), L"a+");
+     }
+ 
+     if (File)
+@@ -137,11 +138,11 @@ void Log(const char *Fmt, ...)
+ 
+     if (g_CLI_Mode)
+     {
+-        fopen_s(&File, NORR_CLI_LOG, "a+");
++        _wfopen_s(&File, NorrCliLogPathW(), L"a+");
+     }
+     else
+     {
+-        fopen_s(&File, NORR_FILE_LOG, "a+");
++        _wfopen_s(&File, NorrFileLogPathW(), L"a+");
+     }
+     if (File)
+     {
 @@ -363,35 +364,37 @@ int ReadWholeFileToBuf(const CHAR *FileName, int ExtLen, void **Bufer, int *BufL
  
  const CHAR* GetLocalNorrVersion(void)
@@ -2808,10 +3195,10 @@ index 6fc30af..624ec8b 100644
  
  const CHAR* ParseNorrVersionFromString(CHAR *Buf)
 diff --git a/Norrdisk/WinDialog.c b/Norrdisk/WinDialog.c
-index 31c861e..022e216 100644
+index 31c861e..dc0a69c 100644
 --- a/Norrdisk/WinDialog.c
 +++ b/Norrdisk/WinDialog.c
-@@ -25,6 +25,9 @@
+@@ -25,7 +25,11 @@
  #include <commctrl.h>
  #include "resource.h"
  #include "Language.h"
@@ -2819,9 +3206,11 @@ index 31c861e..022e216 100644
 +#include "NorrTheme.h"
 +#include "NorrVersion.h"
  #include "Norrdisk.h"
++#include "NorrPaths.h"
  #include "DiskService.h"
  #include "NorrJson.h"
-@@ -34,6 +37,10 @@ HINSTANCE g_hInst;
+ 
+@@ -34,6 +38,10 @@ HINSTANCE g_hInst;
  BOOL g_InvalidClusterSize = FALSE;
  BOOL g_SecureBoot = TRUE;
  HWND g_DialogHwnd;
@@ -2832,7 +3221,47 @@ index 31c861e..022e216 100644
  HWND g_ComboxHwnd;
  HWND g_LocalClusterTipHwnd;
  HWND g_DiskClusterTipHwnd;
-@@ -164,15 +171,21 @@ static int WriteCfgIni(void)
+@@ -86,26 +94,26 @@ static int LoadCfgIni(void)
+ {
+ 	int value;
+ 
+-    value = GetPrivateProfileInt(TEXT("Norr"), TEXT("PartStyle"), 0, NORR_CFG_INI);
++    value = GetPrivateProfileInt(TEXT("Norr"), TEXT("PartStyle"), 0, NorrCfgIniReadPathW());
+     if (value == 1)
+     {
+         g_cur_part_style = 0; /* NORR: MBR only */
+     }
+ 
+-    value = GetPrivateProfileInt(TEXT("Norr"), TEXT("ShowAllDevice"), 0, NORR_CFG_INI);
++    value = GetPrivateProfileInt(TEXT("Norr"), TEXT("ShowAllDevice"), 0, NorrCfgIniReadPathW());
+     if (value == 1)
+     {
+         g_FilterUSB = 0;
+     }
+ 
+-    value = GetPrivateProfileInt(TEXT("Norr"), TEXT("MainPartFs"), 0, NORR_CFG_INI);
++    value = GetPrivateProfileInt(TEXT("Norr"), TEXT("MainPartFs"), 0, NorrCfgIniReadPathW());
+     if (value == 1 || value == 2 || value == 3)
+     {
+         SetNorrFsType(value);
+         Log("Set Norrsticka FS Type %d", value);
+     }
+ 
+-    value = GetPrivateProfileInt(TEXT("Norr"), TEXT("ClusterSize"), -1, NORR_CFG_INI);
++    value = GetPrivateProfileInt(TEXT("Norr"), TEXT("ClusterSize"), -1, NorrCfgIniReadPathW());
+     if (value >= 0)
+     {
+         SetClusterSize(value);        
+@@ -123,7 +131,7 @@ static int WriteCfgIni(void)
+     FILE *fp = NULL;
+ 
+ 
+-    fopen_s(&fp, NORR_CFG_INI_A, "wb+");
++    _wfopen_s(&fp, NorrCfgIniWritePathW(), L"wb+");
+     if (fp == NULL)
+     {
+         return 1;
+@@ -164,15 +172,21 @@ static int WriteCfgIni(void)
  	return 0;
  }
  
@@ -2861,7 +3290,7 @@ index 31c861e..022e216 100644
  
      if (g_CLI_Mode)
      {
-@@ -180,46 +193,79 @@ void SetProgressBarPos(int Pos)
+@@ -180,46 +194,79 @@ void SetProgressBarPos(int Pos)
          return;
      }
  
@@ -2967,7 +3396,7 @@ index 31c861e..022e216 100644
      }
  }
  
-@@ -253,11 +299,11 @@ static void OnComboxSelChange(HWND hCombox)
+@@ -253,11 +300,11 @@ static void OnComboxSelChange(HWND hCombox)
      int nCurSelected;
      PHY_DRIVE_INFO *CurDrive = NULL;
      HMENU SubMenu;    
@@ -2981,7 +3410,7 @@ index 31c861e..022e216 100644
  	SetWindowTextA(g_StaticDiskStyleHwnd, "");
      SetWindowTextA(g_StaticDevFsHwnd, "");    
      ShowWindow(g_DiskIconSecureHwnd, SW_HIDE);
-@@ -281,7 +327,7 @@ static void OnComboxSelChange(HWND hCombox)
+@@ -281,7 +328,7 @@ static void OnComboxSelChange(HWND hCombox)
      if (CurDrive)
      {
          ModifyMenu(SubMenu, OPT_SUBMENU_CLEAR, MF_BYPOSITION | MF_STRING | MF_ENABLED, NORR_MENU_CLEAN, _G(STR_MENU_CLEAR));
@@ -2990,7 +3419,7 @@ index 31c861e..022e216 100644
          SetWindowTextA(g_StaticDevFsHwnd, CurDrive->NorrFsType);
  
          FormatClusterSizeTip(CurDrive->NorrFsClusterSize, Tip, 256);
-@@ -306,8 +352,8 @@ static void OnComboxSelChange(HWND hCombox)
+@@ -306,8 +353,8 @@ static void OnComboxSelChange(HWND hCombox)
  
              if (g_SecureBoot)
              {
@@ -3001,7 +3430,7 @@ index 31c861e..022e216 100644
  
                  CheckMenuItem(hMenu, 0, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
              }
-@@ -329,7 +375,7 @@ static void OnComboxSelChange(HWND hCombox)
+@@ -329,7 +376,7 @@ static void OnComboxSelChange(HWND hCombox)
              Log("Not norr disk, set secure boot option");
              g_SecureBoot = TRUE;            
              ShowWindow(g_DiskIconSecureHwnd, SW_HIDE);
@@ -3010,7 +3439,7 @@ index 31c861e..022e216 100644
              CheckMenuItem(hMenu, 0, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
  		}
  		
-@@ -359,6 +405,7 @@ static void OnComboxSelChange(HWND hCombox)
+@@ -359,6 +406,7 @@ static void OnComboxSelChange(HWND hCombox)
          }
      }
      
@@ -3018,7 +3447,7 @@ index 31c861e..022e216 100644
      InvalidateRect(g_DialogHwnd, NULL, TRUE);
      UpdateWindow(g_DialogHwnd);
  }
-@@ -388,6 +435,29 @@ static void UpdateReservedPostfix(void)
+@@ -388,6 +436,29 @@ static void UpdateReservedPostfix(void)
  	}
  }
  
@@ -3048,7 +3477,7 @@ index 31c861e..022e216 100644
  static void UpdateItemString(int defaultLangId)
  {
  	int i;
-@@ -395,11 +465,17 @@ static void UpdateItemString(int defaultLangId)
+@@ -395,11 +466,17 @@ static void UpdateItemString(int defaultLangId)
  	HMENU SubMenu;
  	HFONT hLangFont, hBoldFont;
      WCHAR Str[256];
@@ -3067,7 +3496,7 @@ index 31c861e..022e216 100644
  	hBoldFont = hLangFont = CreateFont(g_language_data[defaultLangId].FontSize, 0, 0, 0, 700, FALSE, FALSE, 0,
  		DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
  		CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-@@ -424,7 +500,7 @@ static void UpdateItemString(int defaultLangId)
+@@ -424,7 +501,7 @@ static void UpdateItemString(int defaultLangId)
      g_language_normal_font = hLangFont;
      g_language_bold_font = hBoldFont;
  
@@ -3076,7 +3505,7 @@ index 31c861e..022e216 100644
  
  	UpdateReservedPostfix();
  
-@@ -441,7 +517,7 @@ static void UpdateItemString(int defaultLangId)
+@@ -441,7 +518,7 @@ static void UpdateItemString(int defaultLangId)
  	SubMenu = GetSubMenu(hMenu, 0);
  	if (g_SecureBoot)
  	{
@@ -3085,7 +3514,7 @@ index 31c861e..022e216 100644
  		ModifyMenu(SubMenu, OPT_SUBMENU_SECURE_BOOT, MF_BYPOSITION | MF_STRING | MF_CHECKED, 0, _G(STR_MENU_SECURE_BOOT));
  	}
  	else
-@@ -502,6 +578,9 @@ static void UpdateItemString(int defaultLangId)
+@@ -502,6 +579,9 @@ static void UpdateItemString(int defaultLangId)
  		CheckMenuItem(hMenu, NORR_MENU_LANGUAGE_BEGIN | i, MF_BYCOMMAND | MF_STRING | MF_UNCHECKED);
  	}
  	CheckMenuItem(hMenu, NORR_MENU_LANGUAGE_BEGIN | defaultLangId, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
@@ -3095,7 +3524,7 @@ index 31c861e..022e216 100644
  }
  
  static int norr_compare_language(NORR_LANGUAGE *lang1, NORR_LANGUAGE *lang2)
-@@ -680,7 +759,7 @@ static void LanguageInit(void)
+@@ -680,7 +760,7 @@ static void LanguageInit(void)
  	int id = -1, DefaultId = -1;
  	WCHAR TmpBuf[256];
  	HMENU SubMenu;
@@ -3104,7 +3533,7 @@ index 31c861e..022e216 100644
  
      SubMenu = GetSubMenu(hMenu, 0);
      AppendMenu(SubMenu, MF_STRING | MF_BYCOMMAND, NORR_MENU_PART_CFG, TEXT("yyy"));
-@@ -726,6 +805,25 @@ static void LanguageInit(void)
+@@ -726,6 +806,25 @@ static void LanguageInit(void)
          LoadLanguageFromIni();
      }
  
@@ -3130,7 +3559,16 @@ index 31c861e..022e216 100644
  	norr_sort_language(g_language_data, g_language_count);
  
  	/* Svenska ar standard oavsett Windows-sprak (ingen autodetektering). Engelska fyller i saknade svenska strangar. */
-@@ -773,12 +871,12 @@ static void LanguageInit(void)
+@@ -749,7 +848,7 @@ static void LanguageInit(void)
+ 	}
+ 
+ 	memset(TmpBuf, 0, sizeof(TmpBuf));
+-	GetPrivateProfileString(TEXT("Norr"), TEXT("Language"), TEXT("#"), TmpBuf, 256, NORR_CFG_INI);
++	GetPrivateProfileString(TEXT("Norr"), TEXT("Language"), TEXT("#"), TmpBuf, 256, NorrCfgIniReadPathW());
+ 
+ 	for (i = 0; i < g_language_count; i++)
+ 	{
+@@ -773,12 +872,12 @@ static void LanguageInit(void)
  
  	if (id < 0)
  	{
@@ -3146,7 +3584,7 @@ index 31c861e..022e216 100644
  }
  
  void InitComboxCtrl(HWND hWnd, int PhyDrive)
-@@ -897,13 +995,7 @@ HWND CreateClusterToolTip(int toolID, HWND hDlg, PTSTR pszText)
+@@ -897,13 +996,7 @@ HWND CreateClusterToolTip(int toolID, HWND hDlg, PTSTR pszText)
  static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
  {
  	//HFONT hStyleFont;
@@ -3160,7 +3598,7 @@ index 31c861e..022e216 100644
  
      g_DialogHwnd = hWnd;
      g_ComboxHwnd = GetDlgItem(hWnd, IDC_COMBO1);
-@@ -926,9 +1018,6 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -926,9 +1019,6 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
      g_LocalIconSecureHwnd = GetDlgItem(hWnd, IDC_ICON_LOCAL_SECURE);
      g_DiskIconSecureHwnd = GetDlgItem(hWnd, IDC_ICON_DISK_SECURE);
  
@@ -3170,7 +3608,7 @@ index 31c861e..022e216 100644
      ShowWindow(g_LocalIconSecureHwnd, SW_HIDE);
      ShowWindow(g_DiskIconSecureHwnd, SW_HIDE);
  
-@@ -947,20 +1036,26 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -947,20 +1037,26 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
      SendMessage(g_ProgressBarHwnd, PBM_SETRANGE, (WPARAM)0, (LPARAM)(MAKELPARAM(0, PT_FINISH)));
      PROGRESS_BAR_SET_POS(PT_START);
  
@@ -3207,7 +3645,7 @@ index 31c861e..022e216 100644
  
  #if 0
  	hStyleFont = CreateFont(16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, 0,
-@@ -978,46 +1073,13 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -978,46 +1074,13 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
  
      SetFocus(g_ProgressBarHwnd);
  
@@ -3258,7 +3696,7 @@ index 31c861e..022e216 100644
      GetWindowRect(hWnd, &m_WindowRect);
      m_MinWidth = m_WindowRect.right - m_WindowRect.left;
      m_MinHeight = m_WindowRect.bottom - m_WindowRect.top;
-@@ -1083,7 +1145,7 @@ out:
+@@ -1083,7 +1146,7 @@ out:
      if (rc == 0)
      {
  		PROGRESS_BAR_SET_POS(PT_FINISH);
@@ -3267,7 +3705,7 @@ index 31c861e..022e216 100644
  
          if (g_WriteImage == 0)
          {
-@@ -1096,7 +1158,8 @@ out:
+@@ -1096,7 +1159,8 @@ out:
      else
      {
  		PROGRESS_BAR_SET_POS(PT_FINISH);
@@ -3277,7 +3715,7 @@ index 31c861e..022e216 100644
      }
      
  	PROGRESS_BAR_SET_POS(PT_START);
-@@ -1133,7 +1196,7 @@ static DWORD WINAPI ClearNorrThread(void* Param)
+@@ -1133,7 +1197,7 @@ static DWORD WINAPI ClearNorrThread(void* Param)
      if (rc == 0)
      {
          PROGRESS_BAR_SET_POS(PT_FINISH);
@@ -3286,7 +3724,7 @@ index 31c861e..022e216 100644
          safe_strcpy(pPhyDrive->NorrVersion, "");
          safe_strcpy(pPhyDrive->NorrFsType, "");
          pPhyDrive->NorrFsClusterSize = 0;
-@@ -1141,7 +1204,8 @@ static DWORD WINAPI ClearNorrThread(void* Param)
+@@ -1141,7 +1205,8 @@ static DWORD WINAPI ClearNorrThread(void* Param)
      else
      {
          PROGRESS_BAR_SET_POS(PT_FINISH);
@@ -3296,7 +3734,7 @@ index 31c861e..022e216 100644
      }
  
      PROGRESS_BAR_SET_POS(PT_START);
-@@ -1207,14 +1271,15 @@ static DWORD WINAPI UpdateNorrThread(void* Param)
+@@ -1207,14 +1272,15 @@ static DWORD WINAPI UpdateNorrThread(void* Param)
      if (rc == 0)
      {
  		PROGRESS_BAR_SET_POS(PT_FINISH);
@@ -3314,7 +3752,7 @@ index 31c861e..022e216 100644
      }
      
  	PROGRESS_BAR_SET_POS(PT_START);
-@@ -1238,12 +1303,13 @@ static DWORD WINAPI PartResizeThread(void* Param)
+@@ -1238,12 +1304,13 @@ static DWORD WINAPI PartResizeThread(void* Param)
  	if (rc == 0)
      {
          PROGRESS_BAR_SET_POS(PT_FINISH);
@@ -3330,7 +3768,7 @@ index 31c861e..022e216 100644
      }
  
      PROGRESS_BAR_SET_POS(PT_START);
-@@ -1264,7 +1330,7 @@ static void OnInstallBtnClick(void)
+@@ -1264,7 +1331,7 @@ static void OnInstallBtnClick(void)
  
      if (g_WriteImage)
      {
@@ -3339,7 +3777,7 @@ index 31c861e..022e216 100644
          {
              return;
          }
-@@ -1280,12 +1346,12 @@ static void OnInstallBtnClick(void)
+@@ -1280,12 +1347,12 @@ static void OnInstallBtnClick(void)
              }
          }
  
@@ -3354,7 +3792,7 @@ index 31c861e..022e216 100644
          {
              return;
          }
-@@ -1312,13 +1378,13 @@ static void OnInstallBtnClick(void)
+@@ -1312,13 +1379,13 @@ static void OnInstallBtnClick(void)
  
  	if (g_cur_part_style == 0 && pPhyDrive->SizeInBytes > 2199023255552ULL)
  	{
@@ -3370,7 +3808,7 @@ index 31c861e..022e216 100644
          return;
      }
  
-@@ -1329,7 +1395,7 @@ static void OnInstallBtnClick(void)
+@@ -1329,7 +1396,7 @@ static void OnInstallBtnClick(void)
  
  	if (SizeInMB <= SpaceMB || (SizeInMB - SpaceMB) <= (NORR_EFI_PART_SIZE / SIZE_1MB))
  	{
@@ -3379,7 +3817,7 @@ index 31c861e..022e216 100644
  		Log("Invalid space value ...");
  		return;
  	}
-@@ -1369,7 +1435,7 @@ static void OnUpdateBtnClick(void)
+@@ -1369,7 +1436,7 @@ static void OnUpdateBtnClick(void)
      int nCurSel;
      PHY_DRIVE_INFO *pPhyDrive = NULL;
  
@@ -3388,7 +3826,7 @@ index 31c861e..022e216 100644
      {
          return;
      }
-@@ -1761,11 +1827,11 @@ static void OnPartResize(void)
+@@ -1761,11 +1828,11 @@ static void OnPartResize(void)
      if (!PartResizePreCheck(&pPhyDrive))
      {
          Log("#### Part Resize PreCheck Failed ####");
@@ -3402,7 +3840,7 @@ index 31c861e..022e216 100644
      {
          return;
      }
-@@ -1783,12 +1849,12 @@ static void OnClearNorr(void)
+@@ -1783,12 +1850,12 @@ static void OnClearNorr(void)
      int SizeInMB = 0;
      PHY_DRIVE_INFO *pPhyDrive = NULL;
  
@@ -3417,7 +3855,7 @@ index 31c861e..022e216 100644
      {
          return;
      }
-@@ -1822,7 +1888,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -1822,7 +1889,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
  {
  	WORD CtrlID;
      HMENU SubMenu;
@@ -3426,7 +3864,7 @@ index 31c861e..022e216 100644
  
  	CtrlID = LOWORD(wParam);
  
-@@ -1832,7 +1898,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -1832,7 +1899,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
  
  		if (g_SecureBoot)
  		{
@@ -3435,7 +3873,7 @@ index 31c861e..022e216 100644
  			CheckMenuItem(hMenu, 0, MF_BYCOMMAND | MF_STRING | MF_CHECKED);
  		}
  		else
-@@ -1910,6 +1976,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
+@@ -1910,6 +1977,7 @@ static void MenuProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
  	{
  		UpdateItemString(CtrlID - NORR_MENU_LANGUAGE_BEGIN);
  	}
@@ -3443,7 +3881,7 @@ index 31c861e..022e216 100644
  }
  
  int ExpandDlg(HWND hParent, UINT uiID, int WidthDelta)
-@@ -1967,6 +2034,12 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+@@ -1967,6 +2035,12 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
  {
      WORD NotifyCode;
      WORD CtrlID;
@@ -3456,7 +3894,7 @@ index 31c861e..022e216 100644
  
      switch (Message)
      {
-@@ -2058,6 +2131,19 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+@@ -2058,6 +2132,19 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
              {
                  OnRefreshBtnClick(hWnd);
              }
@@ -3476,7 +3914,7 @@ index 31c861e..022e216 100644
  
  			if (lParam == 0 && NotifyCode == 0)
  			{
-@@ -2066,45 +2152,82 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
+@@ -2066,45 +2153,82 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
  
              break;
          }
@@ -3586,7 +4024,15 @@ index 31c861e..022e216 100644
              }
              else
              {
-@@ -2316,6 +2439,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2305,6 +2429,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+         NULL
+     };
+ 
++    NorrInitDataPaths();
+     LogCache(TRUE);
+     
+ 
+@@ -2316,6 +2441,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
      }
  
      DllProtect();
@@ -3594,7 +4040,7 @@ index 31c861e..022e216 100644
  
  
      Log("\n##################################################################################\n"
-@@ -2342,7 +2466,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+@@ -2342,11 +2468,12 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
  
      if (!Pos)
      {
@@ -3603,7 +4049,12 @@ index 31c861e..022e216 100644
          return ERROR_PATH_NOT_FOUND;
      }
  
-@@ -2398,11 +2522,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
+     *Pos = 0;
++    NorrBindLegacyCfg(ExePath);
+ 
+     GetCurrentDirectoryW(MAX_PATH, CurDir);
+     UTF8_Log("Current Directory <%s>", CurDir);
+@@ -2398,11 +2525,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
  
              if (IsFileExist("%s\\grub\\grub.cfg", TmpPathA))
              {
@@ -3696,7 +4147,7 @@ index fa92458..df699a8 100644
          {
              YesInitDialog(hWnd, wParam, lParam);
 diff --git a/Norrdisk/norr_cli.c b/Norrdisk/norr_cli.c
-index e5c5125..586e24f 100644
+index e5c5125..06a1bc0 100644
 --- a/Norrdisk/norr_cli.c
 +++ b/Norrdisk/norr_cli.c
 @@ -270,7 +270,7 @@ static int CLI_CheckParam(int argc, char** argv, PHY_DRIVE_INFO* pDrvInfo, CLI_C
@@ -3708,6 +4159,35 @@ index e5c5125..586e24f 100644
  
          GetNorrFsNameInPhyDrive(pDrvInfo);
  
+@@ -428,7 +428,7 @@ void CLI_UpdatePercent(int Pos)
+     CHAR szBuf[128];
+ 
+     Len = (int)sprintf_s(szBuf, sizeof(szBuf), "%d", Pos * 100 / PT_FINISH);
+-    fopen_s(&File, NORR_CLI_PERCENT, "w+");
++    _wfopen_s(&File, NorrCliPercentPathW(), L"w+");
+     if (File)
+     {
+         fwrite(szBuf, 1, Len, File);
+@@ -441,7 +441,7 @@ static void CLI_WriteDoneFile(int ret)
+ {
+     FILE* File = NULL;
+ 
+-    fopen_s(&File, NORR_CLI_DONE, "w+");
++    _wfopen_s(&File, NorrCliDonePathW(), L"w+");
+     if (File)
+     {
+         if (ret == 0)
+@@ -471,8 +471,8 @@ int NorrCLIMain(int argc, char** argv)
+     PHY_DRIVE_INFO* pDrvInfo = NULL;
+     CLI_CFG CliCfg;
+ 
+-    DeleteFileA(NORR_CLI_PERCENT);
+-    DeleteFileA(NORR_CLI_DONE);
++    DeleteFileW(NorrCliPercentPathW());
++    DeleteFileW(NorrCliDonePathW());
+ 
+     g_CLI_PhyDrvInfo = pDrvInfo = (PHY_DRIVE_INFO*)malloc(sizeof(PHY_DRIVE_INFO));
+     if (!pDrvInfo)
 diff --git a/Norrdisk/resource.h b/Norrdisk/resource.h
 index 777b0f4..c457e9f 100644
 --- a/Norrdisk/resource.h

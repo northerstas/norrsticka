@@ -5,11 +5,11 @@ NOTICE	5bb489fc8525f4eb08e629b857d4b8a85e51147d4dc7eb20cb73afcd196dd4d9	Norrstic
 cert/norrsticka_sb.cer	4d4245e8b7a368715b1923c6be5814b3dab0834cde32765e7c1ad9793f58b023	Norrsticka (publikt certifikat, DER)	Secure Boot-certifikat CN=Norrsticka Secure Boot, O=Emil (för db/MOK-registrering)
 cert/norrsticka_sb.crt	756fbbce3e317c473dd972a281214d0c00890d5864f75c6166863b931436ae5a	Norrsticka (publikt certifikat, PEM)	samma certifikat i PEM
 norrdisk/Norrdisk_src.tgz	7545ec27dd46dac043e0b1d5fc3349b135345d3c2e319298288c6e80cc9900f3	Norrsticka (Windows-källa)	komplett Windows-källa för Norrdisk.exe (P2-pin 9d383833; föregående 4201a3ba, dessförinnan 76065728 och 71758c1a)
-norrdisk/aurora-ui.patch	7f36156c1899121eb12500c83efdf2455836e0d9dee0d2cf7a7bac6061cc21fa	Norrsticka	UI-patch som appliceras pa Norrdisk_src.tgz nar Norrdisk.exe byggs; andrar inte den inbaddade diskavbilden
+norrdisk/aurora-ui.patch	571c593f49b90d1f811afe00780ab9a888ee893479ab39c92044bcae054bbc4d	Norrsticka	UI-patch som appliceras pa Norrdisk_src.tgz nar Norrdisk.exe byggs; andrar inte den inbaddade diskavbilden
 norrdisk/theme/BACKGROUND.txt	29b56534fbb925e53bd00c321805a826c468180a76b9bb76197bfe0a8ab76b94	Norrsticka	provenance for the window background photographs
 norrdisk/theme/norr_window_bg.jpg	52d5dd4712ba78b5f6b1345a38415cf72cdacc3abf2c3ce1f9a0b9017f7cafde	Norrsticka	compressed window background, frost in the lower-left of the dark plate, embedded in Norrdisk.exe
 norrdisk_linux/Norrdisk.sh	e3a18766df3b6b5826e124b6eeb55421d618de9f19b816ee1e7f8a6f35589b08	Norrsticka (Linux-källa)	Linux-installerskript (sökvägar relativt skriptet; används även i fristående startfil)
-norrdisk_linux/README.md	b05d487121746b52d9240290ec60904b6052b3a0e009621d9804ca45c1ba5b6c	Norrsticka (Linux-källa)	användarinstruktion för Linux Norrdisk / fristående startfil
+norrdisk_linux/README.md	f19c4dc36109bc4c5add94bfb7cfe279fbd18d24d26457130d77797668df36db	Norrsticka (Linux-källa)	användarinstruktion för Linux Norrdisk / fristående startfil
 norrdisk_linux/licenses/COPYING.GPL-2.exfatprogs	edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6	GPL-2.0 (exfatprogs)	licenstext för medföljande mkfs.exfat
 norrdisk_linux/licenses/COPYING.GPL-3	3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986	GNU GPL v3 (licenstext)	licenstext GPL-3.0
 norrdisk_linux/licenses/COPYRIGHT.musl	b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b	musl (MIT copyright)	upphovstext för musl i mkfs.exfat
