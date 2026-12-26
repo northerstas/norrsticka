@@ -1,0 +1,76 @@
+# Norrsticka theme (frost) 1280x1024: frosted left half, aurora selection, Inter (OFL). Language: en.
+# Small-screen variant of the 1280x720 layout. Same assets, positions fitted to 1280x1024.
+title-text: ""
+desktop-image: "bg_1280x1024.png"
+desktop-color: "#16191d"
+terminal-font: "Inter Regular 16"
+terminal-left: "53"
+terminal-top: "239"
+terminal-width: "533"
+terminal-height: "691"
+terminal-border: "0"
+message-font: "Inter Regular 16"
+message-color: "#dfe6e9"
+
++ image {
+  left = 72
+  top = 141
+  width = 248
+  height = 36
+  file = "heading_1280.png"
+}
+
++ image {
+  left = 75
+  top = 195
+  width = 160
+  height = 22
+  file = "subtitle_1280_en.png"
+}
+
++ boot_menu {
+  left = 53
+  top = 239
+  width = 533
+  height = 691
+  item_font = "Inter Regular 18"
+  selected_item_font = "Inter SemiBold Regular 18"
+  item_color = "#d5dde0"
+  selected_item_color = "#ffffff"
+  item_height = 42
+  item_padding = 8
+  item_spacing = 10
+  icon_width = 36
+  icon_height = 36
+  item_icon_space = 11
+  item_pixmap_style = "item720_*.png"
+  selected_item_pixmap_style = "sel720_*.png"
+  scrollbar = false
+}
+
++ label {
+  id = "__timeout__"
+  left = 72
+  top = 942
+  width = 467
+  height = 20
+  text = "Automatic boot in %d s"
+  font = "Inter Regular 14"
+  color = "#9aa7ad"
+}
+
++ image {
+  left = 72
+  top = 971
+  width = 392
+  height = 20
+  file = "footer_1280_en.png"
+}
+
++ image {
+  left = 477
+  top = 973
+  width = 115
+  height = 15
+  file = "madein_1280.png"
+}

@@ -12,7 +12,7 @@ its sha256, origin and purpose.
 - `recipes/`: how `grubx64.efi`, `norr_x64.efi`, `norrtool_64`, `norrjump64.exe` and the tools in `norr_x86.cpio` are built; `recipes/grub/grub.cfg` is `grub/grub.cfg` on P2.
 - `norrdisk/Norrdisk_src.tgz`: complete Windows source for Norrdisk.exe.
   `norrdisk/aurora-ui.patch` is applied on top of that tarball when `Norrdisk.exe` is built.
-  `recipes/p2/replace_unsigned_grub_cfg.sh` replaces only the unsigned `grub/grub.cfg` inside the embedded P2 image (`NORR_VERSION` 1.0.1). The signed EFI files are unchanged.
+  `recipes/p2/replace_unsigned_grub_cfg.sh` replaces the unsigned `grub/grub.cfg` and the unsigned small-screen theme files under `norr/theme/` inside the embedded P2 image (`NORR_VERSION` 1.0.1). The signed EFI files are unchanged.
 - `norrdisk/theme/norr_window_bg.jpg`: window background. Emil Nordlund supplied the frost photograph. The speckles sit in the lower-left of the dark plate (#16191d) and fade out, with no hard edge and no green northern-lights bands. See `norrdisk/theme/BACKGROUND.txt`. They are not the menu theme files.
 - `norrdisk_linux/`: Linux installer source (`Norrdisk.sh`) and standalone packaging inputs;
   `recipes/norrdisk-linux/pack_standalone.sh` builds the one-file `Norrdisk` launcher and `Norrdisk.tar.xz`.
