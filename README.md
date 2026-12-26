@@ -50,8 +50,8 @@ Den föregående utgåvan hette r21. Stickor från den utgåvan, eller äldre, v
 
 1. Hämta `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.1-src.tar.xz` och `SHA256SUMS` från [v1.0.1](https://github.com/northerstas/norrsticka/releases/tag/v1.0.1) eller [senaste utgåvan](https://github.com/northerstas/norrsticka/releases/latest).
 2. Lägg filerna i samma katalog och kör `sha256sum -c SHA256SUMS`.
-3. I Windows startar du `Norrdisk.exe`. Filen är inte kodsignerad, så SmartScreen kan varna.
-4. I Linux packar du upp `Norrdisk.tar.xz` och kör `sudo ./Norrdisk` (fristående startfil; fungerar från valfri katalog).
+3. I Windows startar du `Norrdisk.exe`. Filen är inte kodsignerad, så SmartScreen kan varna. Inställningar och logg sparas i `%LOCALAPPDATA%\Norrsticka\` (`Norrdisk.ini` och `log.txt`). Om den mappen inte kan skapas används `%TEMP%\Norrsticka\`.
+4. I Linux packar du upp `Norrdisk.tar.xz` och kör `sudo ./Norrdisk` (fristående startfil; fungerar från valfri katalog). Linux-verktyget skriver ingen inställningsfil och ingen logg.
 5. Kopiera dina ISO-filer till Norrsticka-partitionen.
 6. Starta datorn från stickan. Med Secure Boot på visas MokManager första gången. Välj Enroll key from disk, sedan `norrsticka_sb.cer`, och kontrollera att det står CN=Norrsticka Secure Boot.
 
@@ -117,8 +117,8 @@ The previous release was called r21. Sticks from that release, or older, are sho
 
 1. Download `Norrdisk.exe`, `Norrdisk.tar.xz`, `norrsticka-v1.0.1-src.tar.xz` and `SHA256SUMS` from [v1.0.1](https://github.com/northerstas/norrsticka/releases/tag/v1.0.1) or the [latest release](https://github.com/northerstas/norrsticka/releases/latest).
 2. Put the files in the same directory and run `sha256sum -c SHA256SUMS`.
-3. On Windows, start `Norrdisk.exe`. The file is not code-signed, so SmartScreen may warn.
-4. On Linux, unpack `Norrdisk.tar.xz` and run `sudo ./Norrdisk` (standalone launcher; works from any directory).
+3. On Windows, start `Norrdisk.exe`. The file is not code-signed, so SmartScreen may warn. Settings and the log are stored in `%LOCALAPPDATA%\Norrsticka\` (`Norrdisk.ini` and `log.txt`). If that folder cannot be created, `%TEMP%\Norrsticka\` is used.
+4. On Linux, unpack `Norrdisk.tar.xz` and run `sudo ./Norrdisk` (standalone launcher; works from any directory). The Linux tool writes no settings file and no log.
 5. Copy your ISO files to the Norrsticka partition.
 6. Boot the computer from the stick. With Secure Boot on, MokManager appears the first time. Choose Enroll key from disk, then `norrsticka_sb.cer`, and check that it says CN=Norrsticka Secure Boot.
 

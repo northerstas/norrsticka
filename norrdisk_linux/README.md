@@ -19,7 +19,7 @@ sudo ./Norrdisk -i /dev/sdX --dry-run
 sudo ./Norrdisk -i /dev/sdX
 ```
 
-`Norrdisk` är en **fristående startfil**. Den fungerar från vilken arbetskatalog som helst (ingen `cd` behövs) och bär med sig payload och `mkfs.exfat`.
+`Norrdisk` är en **fristående startfil**. Den fungerar från vilken arbetskatalog som helst (ingen `cd` behövs) och bär med sig payload och `mkfs.exfat`. Verktyget skriver ingen inställningsfil och ingen logg. Tillfälliga filer ligger i en katalog från `mktemp` och tas bort när körningen är slut, även med `sudo`.
 
 Den uppackade källformen `norrdisk_linux/Norrdisk.sh` går fortfarande att köra om `payload/` och `tool/` ligger bredvid skriptet (sökvägar relativt skriptet, inte arbetskatalogen).
 
@@ -78,7 +78,7 @@ sudo ./Norrdisk -i /dev/sdX --dry-run
 sudo ./Norrdisk -i /dev/sdX
 ```
 
-`Norrdisk` is a **standalone launcher**. It works from any working directory (no `cd` needed) and carries the payload and `mkfs.exfat` inside.
+`Norrdisk` is a **standalone launcher**. It works from any working directory (no `cd` needed) and carries the payload and `mkfs.exfat` inside. The tool writes no settings file and no log. Temporary files live in a `mktemp` directory and are removed when the run ends, including under `sudo`.
 
 The unpacked source form `norrdisk_linux/Norrdisk.sh` can still be run when `payload/` and `tool/` sit next to the script (paths relative to the script, not the working directory).
 
