@@ -17,6 +17,12 @@ Configure and build GRUB 2.14 for x86_64-efi out of tree (CFLAGS with `-ffile-pr
   from `normal` and the network branch from `chain`, so neither depends on `net` any more.
 - `memdisk.tar` is the menu theme (backgrounds, fonts, Swedish texts and `*_en` English variants). `grub.cfg` is the
   configuration that is placed on P2 as `grub/grub.cfg`.
+- `grub.cfg` sets `gfxmode=1920x1200,1920x1080,1280x720,1366x768,1280x1024,1024x768,auto` so gfxterm can start on
+  older GOP firmware. `gfxterm_font` is Inter Regular 14 so gfxterm still has 40 columns on small screens.
+  If no graphics mode exists, the text console remains.
+- `theme_small/` holds unsigned P2 variants for 1024x768, 1280x1024 and 1366x768, built from the 1280x720 assets by
+  `mk_small_themes.py`. They are copied to P2 `norr/theme/`. The memdisk inside signed `grubx64.efi` is unchanged, so
+  Secure Boot still uses the memdisk 1280x720 layout when the firmware mode is not 1920x1080 or 1920x1200.
 - Menu language: Swedish is the default (`norr_lang=sv`); F2 or L switches to English and back (theme `*_en.txt`).
   Missing Swedish texts fall back to English.
 

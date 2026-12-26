@@ -1,5 +1,6 @@
 #!/bin/sh
-# Replace the unsigned grub/grub.cfg inside a NORREFI image.
+# Replace unsigned P2 files inside a NORREFI image:
+#   grub/grub.cfg and optional small-screen theme files under norr/theme/.
 # Signed EFI files are checked and must stay byte-identical.
 # No signing. No keys. The result is a new xz; this script does not sign it.
 #
@@ -8,6 +9,7 @@
 #       old-norr.disk.img.xz new-norr.disk.img.xz
 #
 # Needs mtools and xz. grub.cfg is recipes/grub/grub.cfg (NORR_VERSION lives only there).
+# Small-screen themes are recipes/grub/theme_small/ (P2 only; memdisk stays unchanged).
 
 set -eu
 
@@ -21,6 +23,14 @@ trap 'rm -rf "$work"' EXIT
 xz -dkc "$old_xz" > "$work/p2.img"
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1767225600}
 mcopy -i "$work/p2.img" -o "$cfg" ::/grub/grub.cfg
+
+theme_small=$root/recipes/grub/theme_small
+if [ -d "$theme_small" ]; then
+    for f in "$theme_small"/theme_*.txt "$theme_small"/bg_*.png; do
+        [ -f "$f" ] || continue
+        mcopy -i "$work/p2.img" -o "$f" "::/norr/theme/$(basename "$f")"
+    done
+fi
 
 check() {
     name=$1
