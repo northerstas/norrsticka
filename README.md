@@ -55,6 +55,12 @@ Den föregående utgåvan hette r21. Stickor från den utgåvan, eller äldre, v
 5. Kopiera dina ISO-filer till Norrsticka-partitionen.
 6. Starta datorn från stickan. Med Secure Boot på visas MokManager första gången. Välj Enroll key from disk, sedan `norrsticka_sb.cer`, och kontrollera att det står CN=Norrsticka Secure Boot.
 
+## Installationskärna för avbildsfiler
+
+Katalogen `norrsticka-core` innehåller en gemensam kärna som skriver Norrsticka till avbildsfiler. Den ersätter inte `Norrdisk.exe` eller `Norrdisk.tar.xz` i den här ändringen. Kärnan skriver inte till fysiska diskar eller USB-minnen.
+
+Om avbilden redan har en giltig Norrsticka-layout behålls filerna på Norrsticka-partitionen. Annars skapas layouten på nytt. En uttrycklig ominstallation finns också.
+
 ## Bygg om från källkod
 
 Källkodsarkivet är `norrsticka-v1.0.1-src.tar.xz`. Se `NOTES.md` och `SOURCE_ARCHIVE.tsv` i källkodsarkivet. Där finns uppströmskällor, patchar och byggrecept, alla låsta med SHA-256. Ett eget bygge av shim blir osignerat och startar inte med Secure Boot på.
@@ -121,6 +127,12 @@ The previous release was called r21. Sticks from that release, or older, are sho
 4. On Linux, unpack `Norrdisk.tar.xz` and run `sudo ./Norrdisk` (standalone launcher; works from any directory). The Linux tool writes no settings file and no log.
 5. Copy your ISO files to the Norrsticka partition.
 6. Boot the computer from the stick. With Secure Boot on, MokManager appears the first time. Choose Enroll key from disk, then `norrsticka_sb.cer`, and check that it says CN=Norrsticka Secure Boot.
+
+## Installer core for image files
+
+The `norrsticka-core` directory contains a shared core that writes Norrsticka to image files. It does not replace `Norrdisk.exe` or `Norrdisk.tar.xz` in this change. The core does not write to physical disks or USB sticks.
+
+If the image already has a valid Norrsticka layout, files on the Norrsticka partition are kept. Otherwise the layout is created from scratch. An explicit reinstall is also available.
 
 ## Rebuild from source
 
