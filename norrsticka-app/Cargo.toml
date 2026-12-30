@@ -18,9 +18,22 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "renderer-software",
 ] }
 png = "0.17"
+norrsticka-core = { path = "../norrsticka-core" }
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_IO",
+] }
 
 [build-dependencies]
 slint-build = "=1.19.1"
+sha2 = "0.10"
+embed-manifest = "1.5.1"
 
 [profile.release]
 lto = true

@@ -1,0 +1,292 @@
+//! Windows disk listing, lock, and identity. USB only.
+
+use crate::backend::InstallError;
+use crate::target::{is_image_file, Identity};
+use std::fs::OpenOptions;
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
+use std::path::{Path, PathBuf};
+
+const FILE_SHARE_READ: u32 = 1;
+const FILE_SHARE_WRITE: u32 = 2;
+const OPEN_EXISTING: u32 = 3;
+const GENERIC_READ: u32 = 0x8000_0000;
+const GENERIC_WRITE: u32 = 0x4000_0000;
+const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
+const IOCTL_DISK_GET_LENGTH_INFO: u32 = 0x0007_405C;
+const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
+const FSCTL_LOCK_VOLUME: u32 = 0x0009_0018;
+const FSCTL_DISMOUNT_VOLUME: u32 = 0x0009_0020;
+const BUS_TYPE_USB: u32 = 7;
+
+#[repr(C)]
+struct StoragePropertyQuery {
+    property_id: u32,
+    query_type: u32,
+    additional: [u8; 1],
+}
+
+#[repr(C)]
+struct StorageDeviceDescriptor {
+    version: u32,
+    size: u32,
+    device_type: u8,
+    device_type_modifier: u8,
+    removable_media: u8,
+    command_queueing: u8,
+    vendor_id_offset: u32,
+    product_id_offset: u32,
+    product_revision_offset: u32,
+    serial_number_offset: u32,
+    bus_type: u32,
+    raw_properties_length: u32,
+    raw_device_properties: [u8; 1],
+}
+
+#[repr(C)]
+struct GetLengthInformation {
+    length: i64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DiskExtent {
+    disk_number: u32,
+    starting_offset: i64,
+    extent_length: i64,
+}
+
+#[repr(C)]
+struct VolumeDiskExtents {
+    number_of_disk_extents: u32,
+    extents: [DiskExtent; 8],
+}
+
+pub fn list_identities(allow_virtual: bool) -> Vec<Identity> {
+    let mut out = Vec::new();
+    let system = system_disk_numbers();
+    for n in 0..64u32 {
+        let path = PathBuf::from(format!("\\\\.\\PhysicalDrive{n}"));
+        if let Some(id) = identity_for_drive(&path, n, &system) {
+            if id.usb && !id.system {
+                out.push(id);
+            } else if allow_virtual && !id.system && !id.usb {
+                // Virtual disks stay hidden unless the test switch is set.
+                // Even then, only non-system FILE-backed virtual disks would be added
+                // by the CLI through an explicit path, not by listing PhysicalDrive.
+                let _ = allow_virtual;
+            }
+        }
+    }
+    out
+}
+
+pub fn identity_for_path(path: &Path) -> Result<Identity, InstallError> {
+    if is_image_file(path) {
+        let size = std::fs::metadata(path)
+            .map_err(|_| InstallError::Removed)?
+            .len();
+        return Ok(Identity {
+            path: path.to_path_buf(),
+            size,
+            serial: String::new(),
+            model: "image".into(),
+            usb: false,
+            system: false,
+            loop_dev: false,
+            image_file: true,
+        });
+    }
+    let system = system_disk_numbers();
+    let n = drive_number(path).ok_or(InstallError::NotAllowed)?;
+    identity_for_drive(path, n, &system).ok_or(InstallError::Removed)
+}
+
+fn drive_number(path: &Path) -> Option<u32> {
+    let s = path.to_string_lossy();
+    let lower = s.to_ascii_lowercase();
+    let rest = lower.strip_prefix("\\\\.\\physicaldrive")?;
+    rest.parse().ok()
+}
+
+fn identity_for_drive(path: &Path, number: u32, system: &[u32]) -> Option<Identity> {
+    let file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(path)
+        .ok()?;
+    let size = disk_length(&file)?;
+    let (model, serial, bus) = storage_ids(&file)?;
+    Some(Identity {
+        path: path.to_path_buf(),
+        size,
+        serial,
+        model,
+        usb: bus == BUS_TYPE_USB,
+        system: system.contains(&number),
+        loop_dev: false,
+        image_file: false,
+    })
+}
+
+fn disk_length(file: &std::fs::File) -> Option<u64> {
+    let mut info = GetLengthInformation { length: 0 };
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            IOCTL_DISK_GET_LENGTH_INFO,
+            std::ptr::null(),
+            0,
+            &mut info as *mut _ as *mut _,
+            std::mem::size_of::<GetLengthInformation>() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || info.length < 0 {
+        None
+    } else {
+        Some(info.length as u64)
+    }
+}
+
+fn storage_ids(file: &std::fs::File) -> Option<(String, String, u32)> {
+    let query = StoragePropertyQuery {
+        property_id: 0,
+        query_type: 0,
+        additional: [0],
+    };
+    let mut buf = vec![0u8; 1024];
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            &query as *const _ as *const _,
+            std::mem::size_of::<StoragePropertyQuery>() as u32,
+            buf.as_mut_ptr() as *mut _,
+            buf.len() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || (returned as usize) < std::mem::size_of::<StorageDeviceDescriptor>() {
+        return None;
+    }
+    let desc = unsafe { &*(buf.as_ptr() as *const StorageDeviceDescriptor) };
+    let model = cstr_at(&buf, desc.product_id_offset);
+    let serial = cstr_at(&buf, desc.serial_number_offset);
+    Some((model, serial, desc.bus_type))
+}
+
+fn cstr_at(buf: &[u8], offset: u32) -> String {
+    if offset == 0 || offset as usize >= buf.len() {
+        return String::new();
+    }
+    let slice = &buf[offset as usize..];
+    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+    String::from_utf8_lossy(&slice[..end]).trim().to_string()
+}
+
+fn system_disk_numbers() -> Vec<u32> {
+    let mut out = Vec::new();
+    if let Some(n) = disk_number_of_volume("\\\\.\\C:") {
+        out.push(n);
+    }
+    if let Ok(windir) = std::env::var("SystemRoot") {
+        if let Some(letter) = windir.chars().next() {
+            let vol = format!("\\\\.\\{}:", letter.to_ascii_uppercase());
+            if let Some(n) = disk_number_of_volume(&vol) {
+                if !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn disk_number_of_volume(vol: &str) -> Option<u32> {
+    let file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(vol)
+        .ok()?;
+    let mut extents = VolumeDiskExtents {
+        number_of_disk_extents: 0,
+        extents: [DiskExtent {
+            disk_number: 0,
+            starting_offset: 0,
+            extent_length: 0,
+        }; 8],
+    };
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+            std::ptr::null(),
+            0,
+            &mut extents as *mut _ as *mut _,
+            std::mem::size_of::<VolumeDiskExtents>() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || extents.number_of_disk_extents == 0 {
+        None
+    } else {
+        Some(extents.extents[0].disk_number)
+    }
+}
+
+pub fn prepare_write(id: &Identity) -> Result<Vec<std::fs::File>, InstallError> {
+    if id.image_file {
+        return Ok(Vec::new());
+    }
+    let number = drive_number(&id.path).ok_or(InstallError::NotAllowed)?;
+    let mut locked = Vec::new();
+    for letter in b'A'..=b'Z' {
+        let vol = format!("\\\\.\\{}:", letter as char);
+        if disk_number_of_volume(&vol) != Some(number) {
+            continue;
+        }
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&vol)
+            .map_err(|_| InstallError::Busy)?;
+        ioctl_none(&file, FSCTL_LOCK_VOLUME).map_err(|_| InstallError::Busy)?;
+        ioctl_none(&file, FSCTL_DISMOUNT_VOLUME).map_err(|_| InstallError::Busy)?;
+        locked.push(file);
+    }
+    Ok(locked)
+}
+
+fn ioctl_none(file: &std::fs::File, code: u32) -> std::io::Result<()> {
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            code,
+            std::ptr::null(),
+            0,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[allow(dead_code)]
+fn _keep_open_flags() {
+    let _ = (OPEN_EXISTING, GENERIC_READ, GENERIC_WRITE);
+}

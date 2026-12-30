@@ -1,5 +1,4 @@
 //! Device and install interface. The window talks only to this trait.
-//! A later build can replace the simulated backend with norrsticka-core.
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
@@ -10,18 +9,14 @@ pub struct Device {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StickKind {
-    /// No device selected.
     None,
-    /// Device selected, Norrsticka is not installed.
     Empty,
-    /// Device selected, Norrsticka is present.
     Installed { version: StickVersion },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StickVersion {
     Semver(String),
-    /// Shown as "r21 eller aldre" / "r21 or older".
     Legacy,
     Unknown,
 }
@@ -32,13 +27,17 @@ pub enum InstallMode {
     Erase,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstallError {
     Busy,
     Removed,
     Permission,
     WriteProtect,
+    IdentityChanged,
+    NotAllowed,
+    Payload,
+    TooSmall,
+    Helper,
     Failed,
     FailedAfterWrite,
 }
@@ -51,7 +50,6 @@ pub enum Progress {
     Failed { error: InstallError, wrote: bool },
 }
 
-#[allow(dead_code)]
 pub trait InstallerBackend {
     fn list_devices(&mut self) -> Vec<Device>;
     fn inspect(&mut self, id: &str) -> StickKind;
