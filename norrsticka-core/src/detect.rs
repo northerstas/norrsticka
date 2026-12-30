@@ -32,6 +32,11 @@ pub fn inspect(path: &Path) -> Result<StickInfo> {
     inspect_image(&mut img)
 }
 
+pub fn inspect_target(path: &Path) -> Result<StickInfo> {
+    let mut img = Image::open_ro_target(path)?;
+    inspect_image(&mut img)
+}
+
 pub fn inspect_image(img: &mut Image) -> Result<StickInfo> {
     let mut raw = [0u8; 512];
     img.read_at(0, &mut raw)?;

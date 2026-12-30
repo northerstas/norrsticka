@@ -11,18 +11,27 @@ pub struct Image {
 impl Image {
     pub fn open_rw(path: &Path) -> Result<Self> {
         refuse_device(path)?;
+        Self::open_rw_target(path)
+    }
+
+    pub fn open_ro(path: &Path) -> Result<Self> {
+        refuse_device(path)?;
+        Self::open_ro_target(path)
+    }
+
+    /// Open a regular image file or a block device that the caller has already validated.
+    pub fn open_rw_target(path: &Path) -> Result<Self> {
         let file = OpenOptions::new().read(true).write(true).open(path)?;
-        let size = file.metadata()?.len();
+        let size = target_size(&file, path)?;
         if size < 512 {
             return Err(Error::msg("image is too small"));
         }
         Ok(Self { file, size })
     }
 
-    pub fn open_ro(path: &Path) -> Result<Self> {
-        refuse_device(path)?;
+    pub fn open_ro_target(path: &Path) -> Result<Self> {
         let file = File::open(path)?;
-        let size = file.metadata()?.len();
+        let size = target_size(&file, path)?;
         Ok(Self { file, size })
     }
 
@@ -49,6 +58,17 @@ impl Image {
     }
 }
 
+fn target_size(file: &File, path: &Path) -> Result<u64> {
+    let meta = file.metadata()?;
+    if meta.is_file() {
+        return Ok(meta.len());
+    }
+    if is_block_target(&meta, path) {
+        return block_size(file, path);
+    }
+    Err(Error::msg("target is not a regular image file or a block device"))
+}
+
 fn refuse_device(path: &Path) -> Result<()> {
     let s = path.to_string_lossy();
     let lower = s.to_ascii_lowercase();
@@ -65,4 +85,74 @@ fn refuse_device(path: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn is_block_target(meta: &std::fs::Metadata, _path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    meta.file_type().is_block_device()
+}
+
+#[cfg(windows)]
+fn is_block_target(meta: &std::fs::Metadata, path: &Path) -> bool {
+    if meta.is_file() {
+        return false;
+    }
+    let lower = path.to_string_lossy().to_ascii_lowercase();
+    lower.starts_with("\\\\.\\physicaldrive")
+}
+
+#[cfg(not(any(unix, windows)))]
+fn is_block_target(_meta: &std::fs::Metadata, _path: &Path) -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn block_size(file: &File, _path: &Path) -> Result<u64> {
+    use std::os::unix::io::AsRawFd;
+    let mut size: u64 = 0;
+    // Linux BLKGETSIZE64 = _IOR(0x12, 114, size_t)
+    const BLKGETSIZE64: libc::Ioctl = 0x8008_1272;
+    let rc = unsafe { libc::ioctl(file.as_raw_fd(), BLKGETSIZE64, &mut size) };
+    if rc != 0 {
+        return Err(Error::from(std::io::Error::last_os_error()));
+    }
+    Ok(size)
+}
+
+#[cfg(windows)]
+fn block_size(file: &File, path: &Path) -> Result<u64> {
+    use std::os::windows::io::AsRawHandle;
+    let _ = path;
+    #[repr(C)]
+    struct GetLengthInformation {
+        length: i64,
+    }
+    const IOCTL_DISK_GET_LENGTH_INFO: u32 = 0x0007_405C;
+    let mut info = GetLengthInformation { length: 0 };
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            IOCTL_DISK_GET_LENGTH_INFO,
+            std::ptr::null(),
+            0,
+            &mut info as *mut _ as *mut _,
+            std::mem::size_of::<GetLengthInformation>() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(Error::from(std::io::Error::last_os_error()));
+    }
+    if info.length < 0 {
+        return Err(Error::msg("device length is invalid"));
+    }
+    Ok(info.length as u64)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn block_size(_file: &File, _path: &Path) -> Result<u64> {
+    Err(Error::msg("block devices are not supported on this system"))
 }

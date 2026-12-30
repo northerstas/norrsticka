@@ -15,6 +15,8 @@ pub enum InstallMode {
     Auto,
     /// Always rewrite the whole image, even if Norrsticka is already present.
     Fresh,
+    /// Rewrite only P2. Refuse if the stick is not a valid Norrsticka layout.
+    UpdateOnly,
 }
 
 pub struct InstallRequest<'a> {
@@ -31,13 +33,31 @@ pub struct InstallResult {
 }
 
 pub fn install(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Result<InstallResult> {
+    let mut img = Image::open_rw(req.image)?;
+    install_image(req, &mut img, progress)
+}
+
+/// Write a validated image file or block device. The caller must already have
+/// refused the system disk, internal disks, and any identity mismatch.
+pub fn install_target(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Result<InstallResult> {
+    let mut img = Image::open_rw_target(req.image)?;
+    install_image(req, &mut img, progress)
+}
+
+fn install_image(
+    req: InstallRequest<'_>,
+    img: &mut Image,
+    progress: &mut dyn ProgressSink,
+) -> Result<InstallResult> {
     report(progress, Stage::Inspect, 0);
     let payload = load_payload(req.payload_xz)?;
-    let mut img = Image::open_rw(req.image)?;
-    let previous = inspect_image(&mut img)?;
-    let do_update = req.mode == InstallMode::Auto && previous.valid;
+    let previous = inspect_image(img)?;
+    if req.mode == InstallMode::UpdateOnly && !previous.valid {
+        return Err(Error::msg("update refused: the stick is not a valid Norrsticka layout"));
+    }
+    let do_update = (req.mode == InstallMode::Auto || req.mode == InstallMode::UpdateOnly) && previous.valid;
     if do_update {
-        update_boot(&mut img, &previous, &payload, progress)?;
+        update_boot(img, &previous, &payload, progress)?;
         report(progress, Stage::Done, 100);
         Ok(InstallResult {
             updated: true,
@@ -53,7 +73,7 @@ pub fn install(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Resu
         })
     } else {
         let layout = fresh_layout(img.size)?;
-        fresh_install(&mut img, &layout, &payload, progress)?;
+        fresh_install(img, &layout, &payload, progress)?;
         report(progress, Stage::Done, 100);
         Ok(InstallResult {
             updated: false,
@@ -91,6 +111,12 @@ fn update_boot(
     }
     if now[384..400] != uuid {
         return Err(Error::msg("UUID changed unexpectedly during update"));
+    }
+    // Confirm P1 boot sector is still the same exFAT volume.
+    let mut p1boot = [0u8; 512];
+    img.read_at(info.p1_start as u64 * SECTOR, &mut p1boot)?;
+    if &p1boot[3..11] != b"EXFAT   " {
+        return Err(Error::msg("P1 changed unexpectedly during update"));
     }
     img.flush()?;
     Ok(())

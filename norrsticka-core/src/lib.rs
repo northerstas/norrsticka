@@ -1,5 +1,6 @@
 //! OS-independent Norrsticka installer core.
-//! Writes image files only. Device backends come later.
+//! The default install and inspect paths accept image files only.
+//! Device backends open a validated target through install_target and inspect_target.
 
 mod detect;
 mod error;
@@ -11,9 +12,10 @@ mod mbr;
 mod p2;
 mod progress;
 
-pub use detect::{inspect, StickInfo, VersionKind};
+pub use detect::{inspect, inspect_target, StickInfo, VersionKind};
 pub use error::Error;
-pub use install::{install, InstallMode, InstallRequest, InstallResult};
+pub use install::{install, install_target, InstallMode, InstallRequest, InstallResult};
+pub use p2::{load_payload, verify_and_unpack};
 pub use progress::{Progress, ProgressSink, Stage};
 
 mod install;
