@@ -1,0 +1,19 @@
+[package]
+name = "norrsticka-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "OS-independent Norrsticka image installer core"
+publish = false
+
+[dependencies]
+getrandom = "0.2"
+lzma-rs = "0.3"
+sha2 = "0.10"
+
+[dev-dependencies]
+sha2 = "0.10"
+
+[[bin]]
+name = "norrsticka-core"
+path = "src/bin/norrsticka-core.rs"
