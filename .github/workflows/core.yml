@@ -201,12 +201,35 @@ jobs:
               if (Test-Path $log) { Get-Content $log -Encoding Unicode | Select-Object -Last 80 | Out-Host }
               throw "Norrdisk install failed for $($s.Name)"
             }
+            # Expandable VHD files are not raw disks. Dump the attached virtual disk.
+            $raw = Join-Path $work ("win-" + $s.Name + ".img")
+            $size = [int64]$disk.Size
+            Write-Host "VHD $($s.Name) size $size"
+            $src = [System.IO.File]::Open("\\.\PhysicalDrive$num", [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            try {
+              $dst = [System.IO.File]::Create($raw)
+              try {
+                $buf = New-Object byte[] (8 * 1024 * 1024)
+                $left = $size
+                while ($left -gt 0) {
+                  $want = [int][Math]::Min([int64]$buf.Length, $left)
+                  $n = $src.Read($buf, 0, $want)
+                  if ($n -le 0) { throw "short read from PhysicalDrive$num" }
+                  $dst.Write($buf, 0, $n)
+                  $left -= $n
+                }
+              } finally { $dst.Close() }
+            } finally { $src.Close() }
+            $probe = [System.IO.File]::OpenRead($raw)
+            $mbr = New-Object byte[] 512
+            [void]$probe.Read($mbr, 0, 512)
+            $probe.Close()
+            if ($mbr[510] -ne 0x55 -or $mbr[511] -ne 0xAA) { throw "dumped $($s.Name) image has no MBR signature" }
             Dismount-Vhd $vhd
 
             $core = Join-Path $work ("core-" + $s.Name + ".img")
-            $bytes = [int64]$s.MB * 1MB
             $fs = [System.IO.File]::Create($core)
-            $fs.SetLength($bytes)
+            $fs.SetLength($size)
             $fs.Close()
             $coreExe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-core\target\release\norrsticka-core.exe"
             & $coreExe install $core --payload (Join-Path $env:GITHUB_WORKSPACE "payload\norr.disk.img.xz") --fresh
@@ -261,7 +284,7 @@ jobs:
           if head(win, wp[0][2]) != head(core, cp[0][2]):
               raise SystemExit('P1 metadata differs from Windows reference')
           print('COMPARE PASS', win)
-          "@ $vhd $core
+          "@ $raw $core
             if ($LASTEXITCODE -ne 0) { throw "compare failed for $($s.Name)" }
             Add-Content $report "PASS $($s.Name)"
           }
