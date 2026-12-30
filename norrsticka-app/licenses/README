@@ -1,0 +1,10 @@
+Licenses for the Norrsticka installer window
+
+The window is licensed under GPL-3.0-only. That is the Slint option used here.
+See GPL-3.0-only.txt.
+
+Inter is under the SIL Open Font License 1.1. See OFL-1.1-Inter.txt.
+Lucide icons are under ISC, and the Feather-derived icons are under MIT.
+See Lucide-ISC-MIT.txt.
+
+THIRD_PARTY.txt lists the Rust crates and the license expression of each crate.

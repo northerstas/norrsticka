@@ -1,0 +1,27 @@
+[package]
+name = "norrsticka"
+version = "1.0.1"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+rust-version = "1.96"
+description = "Norrsticka installer window"
+build = "build.rs"
+
+[dependencies]
+# Slint is used under the GPL-3.0-only option.
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+] }
+png = "0.17"
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[profile.release]
+lto = true
+codegen-units = 1

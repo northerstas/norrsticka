@@ -8,3 +8,6 @@ tarballs in upstream/, the subset in norrsticka/ and SOURCE_ARCHIVE.tsv.
 Typeface: Inter 4.1, SIL Open Font License 1.1. Linux icon: Tux by Larry Ewing (lewing@isc.tamu.edu)
 and The GIMP. Linux® is a registered trademark of Linus Torvalds. Windows is a trademark of
 Microsoft Corporation. Norrsticka is not affiliated with or endorsed by these projects or companies.
+
+The installer window in norrsticka-app/ uses Slint 1.19.1 under GPL-3.0-only.
+Inter, Lucide icons and the Rust crate licenses are listed in norrsticka-app/licenses/.
