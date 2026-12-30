@@ -59,9 +59,22 @@ Den föregående utgåvan hette r21. Stickor från den utgåvan, eller äldre, v
 
 Källkodsarkivet är `norrsticka-v1.0.1-src.tar.xz`. Se `NOTES.md` och `SOURCE_ARCHIVE.tsv` i källkodsarkivet. Där finns uppströmskällor, patchar och byggrecept, alla låsta med SHA-256. Ett eget bygge av shim blir osignerat och startar inte med Secure Boot på.
 
+## Installationsfönster
+
+Ett nytt fönster för installation finns i `norrsticka-app`. Det är byggt med Slint och visar de godkända tillstånden. Enheter och förlopp är simulerade. Fönstret skriver inte till riktiga diskar eller USB-minnen. De släppta verktygen `Norrdisk.exe` och `Norrdisk.tar.xz` är oförändrade.
+
+Bygg fönstret med Rust 1.96:
+
+```
+cd norrsticka-app
+cargo build --release
+```
+
+Svenska är standardspråk. Flaggan byter till engelska.
+
 ## Licens
 
-Norrsticka är fri programvara under GNU General Public License v3 (GPLv3), se `COPYING`. Delar som kommer från andra projekt behåller sina egna licenser och upphovsrättsrader, se `NOTICE`. Tux-ikonen är gjord av Larry Ewing med The GIMP.
+Norrsticka är fri programvara under GNU General Public License v3 (GPLv3), se `COPYING`. Delar som kommer från andra projekt behåller sina egna licenser och upphovsrättsrader, se `NOTICE`. Tux-ikonen är gjord av Larry Ewing med The GIMP. Installationsfönstret använder Slint under GPL-3.0-only.
 
 ---
 
@@ -126,6 +139,19 @@ The previous release was called r21. Sticks from that release, or older, are sho
 
 The source archive is `norrsticka-v1.0.1-src.tar.xz`. See `NOTES.md` and `SOURCE_ARCHIVE.tsv` in the source archive. They list upstream sources, patches and build recipes, all pinned with SHA-256. A shim you build yourself is unsigned and will not start with Secure Boot on.
 
+## Installer window
+
+A new installer window is in `norrsticka-app`. It is built with Slint and shows the approved states. Devices and progress are simulated. The window does not write to real disks or USB sticks. The released tools `Norrdisk.exe` and `Norrdisk.tar.xz` are unchanged.
+
+Build the window with Rust 1.96:
+
+```
+cd norrsticka-app
+cargo build --release
+```
+
+Swedish is the default language. The flag switches to English.
+
 ## License
 
-Norrsticka is free software under the GNU General Public License v3 (GPLv3), see `COPYING`. Parts that come from other projects keep their own licenses and copyright lines, see `NOTICE`. The Tux icon was made by Larry Ewing with The GIMP.
+Norrsticka is free software under the GNU General Public License v3 (GPLv3), see `COPYING`. Parts that come from other projects keep their own licenses and copyright lines, see `NOTICE`. The Tux icon was made by Larry Ewing with The GIMP. The installer window uses Slint under GPL-3.0-only.

@@ -1,0 +1,51 @@
+# Build and test the Slint installer window.
+# Does not sign, tag, or publish. Does not replace the existing Norrdisk build.
+
+name: slint-window
+
+on:
+  pull_request:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: norrsticka-window
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype-dev pkg-config \
+            libxkbcommon-dev libxkbcommon-x11-0 \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            xvfb
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+
+      - name: Test
+        working-directory: norrsticka-app
+        run: cargo test --locked
+
+      - name: Build
+        working-directory: norrsticka-app
+        run: cargo build --locked --release
+
+      - name: Screenshot idle state
+        working-directory: norrsticka-app
+        run: |
+          mkdir -p /tmp/norr-shots
+          SLINT_SCALE_FACTOR=1 xvfb-run -a ./target/release/norrsticka --screenshot 00 --out /tmp/norr-shots/00.png
+          test -s /tmp/norr-shots/00.png

@@ -1,0 +1,961 @@
+import "./fonts/Inter-Light.ttf";
+import "./fonts/Inter-Regular.ttf";
+import "./fonts/Inter-SemiBold.ttf";
+
+export struct Palette {
+    background: color,
+    surface: color,
+    control: color,
+    border: color,
+    subtle: color,
+    white: color,
+    text: color,
+    muted: color,
+    accent: color,
+    ice: color,
+    track: color,
+    danger: color,
+    danger-fill: color,
+    danger-border: color,
+    disabled-bg: color,
+    disabled-border: color,
+    disabled-fg: color,
+    overlay: color,
+}
+
+export global Theme {
+    out property <Palette> colors: {
+        background: #16191E,
+        surface: #20282E,
+        control: #283238,
+        border: #76A4AC,
+        subtle: #3B4851,
+        white: #FFFFFF,
+        text: #DFE6E9,
+        muted: #9AA7AD,
+        accent: #78DCC8,
+        ice: #C6E0E2,
+        track: #0C161C,
+        danger: #F28B82,
+        danger-fill: #FF8A80,
+        danger-border: #B96560,
+        disabled-bg: #20282E,
+        disabled-border: #3B4851,
+        disabled-fg: #8E9BA0,
+        overlay: #080B0EC2,
+    };
+}
+
+export enum ViewState { idle, selected, installing, done, error }
+export enum DialogKind { none, update, erase }
+
+component FocusRing inherits Rectangle {
+    in property <bool> active;
+    in property <bool> dialog-ring: false;
+    in property <length> radius: 8px;
+    border-width: active ? 2px : 0px;
+    border-color: dialog-ring ? Theme.colors.white : Theme.colors.ice;
+    border-radius: radius;
+    background: transparent;
+}
+
+component IconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> focused: false;
+    in property <length> icon-size: 20px;
+    callback clicked;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: enabled ? Theme.colors.surface : Theme.colors.disabled-bg;
+    border-width: 1px;
+    border-color: !enabled ? Theme.colors.disabled-border : (touch.has-hover ? Theme.colors.ice : Theme.colors.border);
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    Image {
+        source: icon;
+        width: icon-size;
+        height: icon-size;
+        colorize: enabled ? Theme.colors.ice : Theme.colors.disabled-fg;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    touch := TouchArea {
+        enabled: enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    FocusRing {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        radius: 10px;
+        active: focused && enabled;
+    }
+}
+
+component PrimaryBtn inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> show-icon: true;
+    in property <bool> enabled: true;
+    in property <bool> focused: false;
+    in property <bool> dialog-ring: false;
+    in property <color> fill: Theme.colors.accent;
+    in property <color> text-color: Theme.colors.background;
+    in property <length> font-size: 16px;
+    callback clicked;
+    height: 44px;
+    border-radius: 8px;
+    background: enabled ? fill : Theme.colors.disabled-bg;
+    border-width: 1px;
+    border-color: enabled ? fill : Theme.colors.disabled-border;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if show-icon: Image {
+            source: icon;
+            width: 20px;
+            height: 20px;
+            colorize: enabled ? text-color : Theme.colors.disabled-fg;
+        }
+        Text {
+            text: label;
+            color: enabled ? text-color : Theme.colors.disabled-fg;
+            font-size: font-size;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    FocusRing {
+        x: dialog-ring ? -5px : -4px;
+        y: dialog-ring ? -5px : -4px;
+        width: parent.width + (dialog-ring ? 10px : 8px);
+        height: parent.height + (dialog-ring ? 10px : 8px);
+        radius: 10px;
+        active: focused && enabled;
+        dialog-ring: dialog-ring;
+    }
+}
+
+component GhostBtn inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> show-icon: false;
+    in property <bool> enabled: true;
+    in property <bool> focused: false;
+    in property <color> text-color: Theme.colors.text;
+    in property <color> outline-color: transparent;
+    callback clicked;
+    height: 40px;
+    border-radius: 8px;
+    background: transparent;
+    border-width: 1px;
+    border-color: outline-color;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if show-icon: Image {
+            source: icon;
+            width: 16px;
+            height: 16px;
+            colorize: text-color;
+        }
+        Text {
+            text: label;
+            color: text-color;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    TouchArea {
+        enabled: enabled;
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    FocusRing {
+        x: -5px;
+        y: -5px;
+        width: parent.width + 10px;
+        height: parent.height + 10px;
+        radius: 10px;
+        active: focused && enabled;
+        dialog-ring: true;
+    }
+}
+
+component DeviceName inherits Rectangle {
+    in property <string> device-name;
+    in property <string> device-size;
+    in property <color> device-color: Theme.colors.text;
+    in property <bool> placeholder: false;
+    in property <string> placeholder-text;
+    height: 40px;
+    if placeholder: Text {
+        width: 100%;
+        height: 100%;
+        text: placeholder-text;
+        color: Theme.colors.muted;
+        font-size: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if !placeholder: HorizontalLayout {
+        alignment: center;
+        spacing: 0px;
+        Text {
+            text: root.device-name;
+            width: min(self.preferred-width, parent.width - size-text.preferred-width);
+            overflow: elide;
+            wrap: no-wrap;
+            vertical-alignment: center;
+            color: root.device-color;
+            font-size: 14px;
+        }
+        size-text := Text {
+            text: " (" + root.device-size + ")";
+            width: self.preferred-width;
+            wrap: no-wrap;
+            vertical-alignment: center;
+            color: root.device-color;
+            font-size: 14px;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    in-out property <string> app-version: "1.0.1";
+    in-out property <bool> english: false;
+    in-out property <ViewState> view: idle;
+    in-out property <DialogKind> dialog: none;
+    in-out property <string> device-name;
+    in-out property <string> device-size;
+    in-out property <bool> device-chosen: false;
+    in-out property <string> stick-version: "–";
+    in-out property <string> stick-info;
+    in-out property <bool> stick-info-visible: true;
+    in-out property <int> progress: 0;
+    in-out property <string> error-line1;
+    in-out property <string> error-line2;
+    in-out property <string> error-accessible;
+    in-out property <string> update-body1;
+    in-out property <[string]> device-names;
+    in-out property <[string]> device-sizes;
+    in-out property <bool> list-open: false;
+    in-out property <int> focus-index: 0;
+    in-out property <int> dialog-focus: 0;
+    in-out property <bool> enter-armed: true;
+
+    callback select-device(int);
+    callback refresh-list();
+    callback install-clicked();
+    callback toggle-language();
+    callback keep-files();
+    callback start-over();
+    callback cancel-dialog();
+    callback erase-install();
+    callback request-focus-install();
+
+    title: "Norrsticka " + app-version;
+    icon: @image-url("logo.png");
+    preferred-width: 440px;
+    preferred-height: 432px;
+    min-width: 440px;
+    min-height: 432px;
+    default-font-family: "Inter";
+    background: Theme.colors.background;
+    no-frame: false;
+
+    property <bool> controls-on: view != installing && dialog == none;
+    property <bool> lang-on: dialog == none;
+    property <string> t-device: english ? "Device" : "Enhet";
+    property <string> t-choose: english ? "Choose a device" : "Välj en enhet";
+    property <string> t-on-stick: english ? "On the stick" : "På stickan";
+    property <string> t-refresh: english ? "Refresh the device list" : "Uppdatera enhetslistan";
+    property <string> t-install: english ? "Install" : "Installera";
+    property <string> t-lang: english ? "Switch language to Swedish" : "Byt språk till engelska";
+    property <string> t-status: english ? "Status: " : "Status: ";
+    property <string> t-ready: english ? "Ready" : "Redo";
+    property <string> t-working: english ? "In progress" : "Pågår";
+    property <string> t-done: english ? "Done" : "Klar";
+    property <string> t-progress: english ? "Progress" : "Förlopp";
+    property <string> t-update-title: english ? "Update Norrsticka?" : "Uppdatera Norrsticka?";
+    property <string> t-keep: english ? "Install and keep files" : "Installera och behåll filer";
+    property <string> t-start-over: english ? "Start over and erase…" : "Börja om och radera…";
+    property <string> t-cancel: english ? "Cancel" : "Avbryt";
+    property <string> t-erase-title: english ? "Erase everything on the stick?" : "Radera allt på stickan?";
+    property <string> t-erase-1: english ? "All content on the selected stick will be erased." : "Allt innehåll på den valda stickan raderas.";
+    property <string> t-erase-2: english ? "This cannot be undone." : "Det går inte att ångra.";
+    property <string> t-erase-go: english ? "Erase and install" : "Radera och installera";
+    property <string> t-keep-2: english ? "Your files will be kept." : "Dina filer behålls.";
+    property <string> device-accessible: device-chosen ? (t-device + ": " + device-name + " (" + device-size + ")") : (t-device + ": " + t-choose);
+    property <string> status-accessible: view == error ? error-accessible : (view == done ? (t-status + t-done + " 100%") : (view == installing ? (t-status + t-working + " " + progress + "%") : (t-status + t-ready)));
+
+    Image {
+        x: 0;
+        y: parent.height - self.height;
+        width: 192px;
+        height: 144px;
+        source: @image-url("frost.png");
+    }
+
+    wordmark := Rectangle {
+        x: (parent.width - 329.34px) / 2;
+        y: 20px;
+        width: 329.34px;
+        height: 64px;
+        accessible-role: text;
+        accessible-label: "Norrsticka " + app-version;
+        Image {
+            x: 0;
+            y: 14.54px;
+            width: 34.72px;
+            height: 34.92px;
+            source: @image-url("n-mark.svg");
+            image-fit: contain;
+            accessible-role: none;
+        }
+        HorizontalLayout {
+            x: 35.54px;
+            y: 4px;
+            height: 56px;
+            spacing: 13.5px;
+            alignment: start;
+            Text {
+                text: "orrsticka";
+                font-family: "Inter";
+                font-size: 48px;
+                font-weight: 300;
+                color: Theme.colors.white;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            Text {
+                text: app-version;
+                font-family: "Inter";
+                font-size: 48px;
+                font-weight: 300;
+                color: Theme.colors.accent;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+    }
+
+    Text {
+        x: 24px;
+        y: 80px;
+        width: 392px;
+        height: 16px;
+        text: "exFAT · MBR";
+        color: Theme.colors.muted;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    Text {
+        x: 24px;
+        y: 116px;
+        width: 392px;
+        height: 20px;
+        text: t-device;
+        color: Theme.colors.text;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    device-box := Rectangle {
+        x: 24px;
+        y: 144px;
+        width: 344px;
+        height: 40px;
+        border-radius: 8px;
+        background: controls-on ? Theme.colors.control : Theme.colors.disabled-bg;
+        border-width: 1px;
+        border-color: !controls-on ? Theme.colors.disabled-border : (device-touch.has-hover ? Theme.colors.ice : Theme.colors.border);
+        accessible-role: combobox;
+        accessible-label: device-accessible;
+        accessible-enabled: controls-on;
+        accessible-expandable: true;
+        accessible-expanded: list-open;
+        Image {
+            x: 12px;
+            y: 10px;
+            width: 20px;
+            height: 20px;
+            source: @image-url("icons/usb.svg");
+            colorize: controls-on ? Theme.colors.muted : Theme.colors.disabled-fg;
+        }
+        DeviceName {
+            x: 40px;
+            width: 262px;
+            height: 40px;
+            placeholder: !device-chosen;
+            placeholder-text: t-choose;
+            device-name: root.device-name;
+            device-size: root.device-size;
+            device-color: controls-on ? Theme.colors.text : Theme.colors.disabled-fg;
+        }
+        Image {
+            x: 312px;
+            y: 12px;
+            width: 16px;
+            height: 16px;
+            source: @image-url("icons/chevron-down.svg");
+            colorize: controls-on ? Theme.colors.ice : Theme.colors.disabled-fg;
+        }
+        device-touch := TouchArea {
+            enabled: controls-on;
+            mouse-cursor: controls-on ? pointer : default;
+            clicked => {
+                root.list-open = !root.list-open;
+                root.focus-index = 0;
+            }
+        }
+        FocusRing {
+            x: -4px;
+            y: -4px;
+            width: parent.width + 8px;
+            height: parent.height + 8px;
+            radius: 10px;
+            active: root.focus-index == 0 && controls-on && dialog == none;
+        }
+    }
+
+    refresh-btn := IconBtn {
+        x: 376px;
+        y: 144px;
+        icon: @image-url("icons/refresh-cw.svg");
+        label: t-refresh;
+        enabled: controls-on;
+        focused: root.focus-index == 1 && controls-on && dialog == none;
+        clicked => { root.refresh-list(); }
+    }
+
+    card := Rectangle {
+        x: 24px;
+        y: 196px;
+        width: 392px;
+        height: 52px;
+        border-radius: 12px;
+        background: Theme.colors.surface;
+        border-width: 1px;
+        border-color: Theme.colors.subtle;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 12px;
+            padding-left: 16px;
+            padding-right: 16px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: center;
+                Image {
+                    source: @image-url("icons/usb.svg");
+                    width: 20px;
+                    height: 20px;
+                    colorize: Theme.colors.ice;
+                }
+                Text {
+                    text: t-on-stick;
+                    color: Theme.colors.text;
+                    font-size: 14px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: stick-version;
+                color: Theme.colors.accent;
+                font-size: 20px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if stick-info-visible: Text {
+                text: stick-info;
+                color: Theme.colors.muted;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    status-block := Rectangle {
+        x: 24px;
+        y: 264px;
+        width: 392px;
+        height: 40px;
+        accessible-role: text;
+        accessible-label: status-accessible;
+        VerticalLayout {
+            alignment: center;
+            spacing: 0px;
+            if view != error: HorizontalLayout {
+                height: 20px;
+                alignment: center;
+                spacing: 8px;
+                if view == done: Image {
+                    source: @image-url("icons/circle-check.svg");
+                    width: 16px;
+                    height: 16px;
+                    colorize: Theme.colors.accent;
+                }
+                if view != done: Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.colors.accent;
+                }
+                Text {
+                    text: t-status;
+                    color: Theme.colors.text;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                Text {
+                    text: view == installing ? t-working : (view == done ? t-done : t-ready);
+                    color: Theme.colors.accent;
+                    font-size: 14px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                if view == installing || view == done: Text {
+                    text: (view == done ? 100 : progress) + "%";
+                    color: Theme.colors.muted;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+            if view == error: VerticalLayout {
+                spacing: 0px;
+                HorizontalLayout {
+                    height: 20px;
+                    alignment: center;
+                    spacing: 8px;
+                    Image {
+                        source: @image-url("icons/circle-x.svg");
+                        width: 16px;
+                        height: 16px;
+                        colorize: Theme.colors.danger;
+                    }
+                    Text {
+                        text: error-line1;
+                        color: Theme.colors.danger;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                }
+                HorizontalLayout {
+                    height: 20px;
+                    alignment: center;
+                    Text {
+                        text: error-line2;
+                        color: Theme.colors.text;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+
+    progress-bar := Rectangle {
+        x: 24px;
+        y: 312px;
+        width: 392px;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.colors.track;
+        border-width: 1px;
+        border-color: Theme.colors.border;
+        clip: true;
+        accessible-role: progress-indicator;
+        accessible-label: t-progress;
+        accessible-value: progress;
+        accessible-value-minimum: 0;
+        accessible-value-maximum: 100;
+        Rectangle {
+            x: 0;
+            y: 0;
+            height: 100%;
+            width: parent.width * (progress / 100);
+            background: Theme.colors.accent;
+        }
+    }
+
+    install-btn := PrimaryBtn {
+        x: 24px;
+        y: 336px;
+        width: 392px;
+        height: 44px;
+        label: t-install;
+        icon: @image-url("icons/download.svg");
+        enabled: controls-on;
+        focused: root.focus-index == 2 && controls-on && dialog == none;
+        clicked => { root.install-clicked(); }
+    }
+
+    lang-btn := Rectangle {
+        x: 200px;
+        y: 392px;
+        width: 40px;
+        height: 24px;
+        border-radius: 4px;
+        background: transparent;
+        accessible-role: button;
+        accessible-label: t-lang;
+        accessible-enabled: lang-on;
+        Image {
+            x: 4px;
+            y: 2px;
+            width: 32px;
+            height: 20px;
+            source: @image-url("icons/lang-flag.svg");
+        }
+        TouchArea {
+            enabled: lang-on;
+            mouse-cursor: pointer;
+            clicked => { root.toggle-language(); }
+        }
+        FocusRing {
+            x: -4px;
+            y: -4px;
+            width: parent.width + 8px;
+            height: parent.height + 8px;
+            radius: 6px;
+            active: root.focus-index == 3 && lang-on && dialog == none;
+        }
+    }
+
+    if list-open && controls-on: Rectangle {
+        x: 24px;
+        y: 188px;
+        width: 344px;
+        height: min(160px, 8px + device-names.length * 32px);
+        background: Theme.colors.surface;
+        border-width: 1px;
+        border-color: Theme.colors.border;
+        border-radius: 8px;
+        clip: true;
+        for name[i] in device-names: Rectangle {
+            y: 4px + i * 32px;
+            height: 32px;
+            width: 100%;
+            background: list-touch.has-hover ? Theme.colors.control : transparent;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 0px;
+                Text {
+                    text: name;
+                    color: Theme.colors.text;
+                    font-size: 14px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: " (" + device-sizes[i] + ")";
+                    color: Theme.colors.muted;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+            list-touch := TouchArea {
+                clicked => {
+                    root.list-open = false;
+                    root.select-device(i);
+                }
+            }
+        }
+    }
+
+    keys := FocusScope {
+        enabled: dialog == none;
+        key-pressed(event) => {
+            if event.text == Key.Tab && !event.modifiers.shift {
+                root.advance-focus(1);
+                return accept;
+            }
+            if event.text == Key.Tab && event.modifiers.shift {
+                root.advance-focus(-1);
+                return accept;
+            }
+            if event.text == Key.Escape {
+                root.list-open = false;
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == " ") && root.focus-index == 0 && controls-on {
+                root.list-open = !root.list-open;
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == " ") && root.focus-index == 1 && controls-on {
+                root.refresh-list();
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == " ") && root.focus-index == 2 && controls-on {
+                root.install-clicked();
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == " ") && root.focus-index == 3 && lang-on {
+                root.toggle-language();
+                return accept;
+            }
+            if event.text == Key.DownArrow && root.list-open {
+                return accept;
+            }
+            reject
+        }
+    }
+
+    public function advance-focus(dir: int) {
+        if view == installing {
+            if focus-index == 3 {
+                focus-index = 3;
+            } else {
+                focus-index = 3;
+            }
+            return;
+        }
+        if dir > 0 {
+            focus-index = focus-index >= 3 ? 0 : focus-index + 1;
+        } else {
+            focus-index = focus-index <= 0 ? 3 : focus-index - 1;
+        }
+    }
+
+    public function focus-install() {
+        focus-index = 2;
+        keys.focus();
+    }
+
+    public function focus-status() {
+        focus-index = -1;
+        keys.focus();
+    }
+
+    public function focus-device() {
+        focus-index = 0;
+        keys.focus();
+    }
+
+    if dialog != none: Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        background: Theme.colors.overlay;
+        TouchArea { }
+
+        dialog-card := Rectangle {
+            x: 32px;
+            y: dialog == update ? 34px : 58px;
+            width: 376px;
+            height: dialog == update ? 364px : 316px;
+            background: Theme.colors.surface;
+            border-width: 1px;
+            border-color: Theme.colors.border;
+            border-radius: 12px;
+            accessible-role: text;
+            accessible-label: dialog == update ? t-update-title : t-erase-title;
+
+            Image {
+                x: (parent.width - 32px) / 2;
+                y: 24px;
+                width: 32px;
+                height: 32px;
+                source: dialog == update ? @image-url("icons/shield-check.svg") : @image-url("icons/triangle-alert.svg");
+                colorize: dialog == update ? Theme.colors.accent : Theme.colors.danger;
+            }
+            Text {
+                x: 24px;
+                y: 68px;
+                width: 328px;
+                height: 28px;
+                text: dialog == update ? t-update-title : t-erase-title;
+                color: Theme.colors.white;
+                font-size: 20px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            DeviceName {
+                x: 24px;
+                y: 104px;
+                width: 328px;
+                height: 20px;
+                device-name: root.device-name;
+                device-size: root.device-size;
+                device-color: Theme.colors.ice;
+            }
+            Text {
+                x: 24px;
+                y: 136px;
+                width: 328px;
+                height: 20px;
+                text: dialog == update ? update-body1 : t-erase-1;
+                color: Theme.colors.text;
+                font-size: 14px;
+                horizontal-alignment: center;
+            }
+            Text {
+                x: 24px;
+                y: 156px;
+                width: 328px;
+                height: 20px;
+                text: dialog == update ? t-keep-2 : t-erase-2;
+                color: Theme.colors.text;
+                font-size: 14px;
+                horizontal-alignment: center;
+            }
+
+            if dialog == update: VerticalLayout {
+                x: 24px;
+                y: parent.height - 24px - 40px * 3 - 16px;
+                width: 328px;
+                spacing: 8px;
+                PrimaryBtn {
+                    height: 40px;
+                    font-size: 14px;
+                    show-icon: false;
+                    dialog-ring: true;
+                    label: t-keep;
+                    focused: dialog-focus == 0;
+                    clicked => { root.keep-files(); }
+                }
+                GhostBtn {
+                    label: t-start-over;
+                    icon: @image-url("icons/triangle-alert.svg");
+                    show-icon: true;
+                    text-color: Theme.colors.danger;
+                    outline-color: Theme.colors.danger-border;
+                    focused: dialog-focus == 1;
+                    clicked => { root.start-over(); }
+                }
+                GhostBtn {
+                    label: t-cancel;
+                    focused: dialog-focus == 2;
+                    clicked => { root.cancel-dialog(); }
+                }
+            }
+
+            if dialog == erase: VerticalLayout {
+                x: 24px;
+                y: parent.height - 24px - 40px * 2 - 8px;
+                width: 328px;
+                spacing: 8px;
+                PrimaryBtn {
+                    height: 40px;
+                    font-size: 14px;
+                    show-icon: false;
+                    dialog-ring: true;
+                    label: t-cancel;
+                    focused: dialog-focus == 0;
+                    clicked => { root.cancel-dialog(); }
+                }
+                PrimaryBtn {
+                    height: 40px;
+                    font-size: 14px;
+                    show-icon: true;
+                    dialog-ring: true;
+                    fill: Theme.colors.danger-fill;
+                    text-color: Theme.colors.background;
+                    icon: @image-url("icons/triangle-alert.svg");
+                    label: t-erase-go;
+                    focused: dialog-focus == 1;
+                    clicked => {
+                        if root.enter-armed {
+                            root.erase-install();
+                        }
+                    }
+                }
+            }
+        }
+
+        dialog-keys := FocusScope {
+            init => { self.focus(); }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.cancel-dialog();
+                    return accept;
+                }
+                if event.text == Key.Tab && !event.modifiers.shift {
+                    root.advance-dialog-focus(1);
+                    return accept;
+                }
+                if event.text == Key.Tab && event.modifiers.shift {
+                    root.advance-dialog-focus(-1);
+                    return accept;
+                }
+                if event.text == Key.Return || event.text == " " {
+                    if event.repeat && dialog == erase && dialog-focus == 1 {
+                        return accept;
+                    }
+                    if !root.enter-armed && event.text == Key.Return {
+                        return accept;
+                    }
+                    root.activate-dialog();
+                    return accept;
+                }
+                reject
+            }
+            key-released(event) => {
+                if event.text == Key.Return {
+                    root.enter-armed = true;
+                }
+                reject
+            }
+        }
+    }
+
+    public function advance-dialog-focus(dir: int) {
+        if dialog == update {
+            if dir > 0 {
+                dialog-focus = dialog-focus >= 2 ? 0 : dialog-focus + 1;
+            } else {
+                dialog-focus = dialog-focus <= 0 ? 2 : dialog-focus - 1;
+            }
+        } else if dialog == erase {
+            dialog-focus = dialog-focus == 0 ? 1 : 0;
+        }
+    }
+
+    public function activate-dialog() {
+        if dialog == update {
+            if dialog-focus == 0 { keep-files(); }
+            if dialog-focus == 1 { start-over(); }
+            if dialog-focus == 2 { cancel-dialog(); }
+        } else if dialog == erase {
+            if dialog-focus == 0 { cancel-dialog(); }
+            if dialog-focus == 1 && enter-armed { erase-install(); }
+        }
+    }
+
+    public function open-dialog-focus() {
+        dialog-focus = 0;
+        enter-armed = false;
+    }
+}
