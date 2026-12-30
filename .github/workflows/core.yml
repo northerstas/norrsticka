@@ -1,0 +1,268 @@
+# Build and test the OS-independent installer core on Windows and Linux.
+# Image files only. Does not write USB devices, does not sign, does not release.
+
+name: core
+
+on:
+  pull_request:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: core-linux
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install fsck.exfat and mtools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends exfatprogs xz-utils
+
+      - name: Extract pinned P2 payload
+        run: |
+          mkdir -p payload
+          tar -xzf norrdisk/Norrdisk_src.tgz -C payload Norrdisk/Res/embedded/norr.disk.img.xz
+          mv payload/Norrdisk/Res/embedded/norr.disk.img.xz payload/norr.disk.img.xz
+          echo "56a26fc0755089061ab4a256e2f8ce35a275bd99144596db71319fd311152d20  payload/norr.disk.img.xz" | sha256sum -c -
+
+      - name: Build and test
+        working-directory: norrsticka-core
+        env:
+          NORR_P2_XZ: ${{ github.workspace }}/payload/norr.disk.img.xz
+        run: |
+          cargo test --locked
+          cargo build --locked --release
+
+      - name: Compare fresh 4G image with FatFs geometry
+        working-directory: norrsticka-core
+        env:
+          NORR_P2_XZ: ${{ github.workspace }}/payload/norr.disk.img.xz
+        run: |
+          img="${RUNNER_TEMP}/core-4g.img"
+          truncate -s 4G "$img"
+          cargo run --locked --release -- install "$img" --payload "$NORR_P2_XZ" --fresh
+          python3 - << 'PY'
+          import os, struct, hashlib, subprocess, sys
+          img = os.environ["RUNNER_TEMP"] + "/core-4g.img"
+          with open(img, "rb") as f:
+              mbr = f.read(512)
+              p1_start = struct.unpack_from("<I", mbr, 454)[0]
+              p1_count = struct.unpack_from("<I", mbr, 458)[0]
+              p2_start = struct.unpack_from("<I", mbr, 470)[0]
+              p2_count = struct.unpack_from("<I", mbr, 474)[0]
+              assert p1_start == 2048 and p1_count == 8321024
+              assert p2_start == 8323072 and p2_count == 65536
+              f.seek(p1_start * 512)
+              vbr = f.read(512)
+              assert vbr[3:11] == b"EXFAT   "
+              serial = struct.unpack_from("<I", vbr, 100)[0]
+              assert serial == 0x4E210000, hex(serial)
+              f.seek(p2_start * 512 + 0x1C)
+              hidden = struct.unpack("<I", f.read(4))[0]
+              assert hidden == p2_start, hidden
+          p1 = os.environ["RUNNER_TEMP"] + "/core-4g.p1"
+          with open(img, "rb") as f, open(p1, "wb") as o:
+              f.seek(p1_start * 512)
+              left = p1_count * 512
+              while left:
+                  chunk = f.read(min(left, 8 * 1024 * 1024))
+                  o.write(chunk)
+                  left -= len(chunk)
+          r = subprocess.run(["fsck.exfat", "-n", p1])
+          sys.exit(r.returncode)
+          PY
+
+  windows:
+    name: core-windows
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract pinned P2 payload
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path payload | Out-Null
+          tar -xzf norrdisk/Norrdisk_src.tgz -C payload Norrdisk/Res/embedded/norr.disk.img.xz
+          Move-Item payload/Norrdisk/Res/embedded/norr.disk.img.xz payload/norr.disk.img.xz -Force
+          $h = (Get-FileHash -Algorithm SHA256 payload/norr.disk.img.xz).Hash.ToLowerInvariant()
+          if ($h -ne "56a26fc0755089061ab4a256e2f8ce35a275bd99144596db71319fd311152d20") { throw "payload sha $h" }
+
+      - name: Build and test
+        working-directory: norrsticka-core
+        env:
+          NORR_P2_XZ: ${{ github.workspace }}/payload/norr.disk.img.xz
+        run: |
+          cargo test --locked
+          cargo build --locked --release
+
+      - name: Build today's Norrdisk.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          $src = Join-Path $env:RUNNER_TEMP "norrdisk-src"
+          New-Item -ItemType Directory -Force -Path $src | Out-Null
+          tar -xzf (Join-Path $env:GITHUB_WORKSPACE "norrdisk\Norrdisk_src.tgz") -C $src
+          function Convert-NorrTextFile([string]$Path, [bool]$Utf16) {
+            $bytes = [System.IO.File]::ReadAllBytes($Path)
+            $utf8 = New-Object System.Text.UTF8Encoding $false
+            if ($Utf16 -and $bytes.Length -ge 2 -and $bytes[0] -eq 255 -and $bytes[1] -eq 254) {
+              $text = [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2)
+            } else {
+              $text = $utf8.GetString($bytes)
+            }
+            $text = $text.Replace("`r`n", "`n").Replace("`r", "`n")
+            if (-not $text.EndsWith("`n")) { $text += "`n" }
+            [System.IO.File]::WriteAllText($Path, $text, $utf8)
+          }
+          $root = Join-Path $src "Norrdisk"
+          Convert-NorrTextFile (Join-Path $root "YesDialog.c") $true
+          Convert-NorrTextFile (Join-Path $root "PartDialog.c") $true
+          Convert-NorrTextFile (Join-Path $root "PhyDrive.c") $false
+          Convert-NorrTextFile (Join-Path $root "Norrdisk.c") $false
+          Convert-NorrTextFile (Join-Path $root "norr_cli.c") $false
+          foreach ($mf in @("Norrdisk32.manifest","Norrdisk64.manifest","NorrdiskArm.manifest","NorrdiskArm64.manifest")) {
+            Convert-NorrTextFile (Join-Path $root "Res\$mf") $false
+          }
+          $patch = Join-Path $env:GITHUB_WORKSPACE "norrdisk\aurora-ui.patch"
+          $patchLf = Join-Path $env:RUNNER_TEMP "aurora-ui.patch"
+          $utf8 = New-Object System.Text.UTF8Encoding $false
+          [System.IO.File]::WriteAllText($patchLf, [System.IO.File]::ReadAllText($patch).Replace("`r`n", "`n").Replace("`r", "`n"), $utf8)
+          git -C $src apply --whitespace=nowarn $patchLf
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "norrdisk\theme\norr_window_bg.jpg") (Join-Path $root "Res\norr_window_bg.jpg") -Force
+          $out = Join-Path $env:RUNNER_TEMP "norrdisk-out"
+          $obj = Join-Path $env:RUNNER_TEMP "norrdisk-obj"
+          New-Item -ItemType Directory -Force -Path $out, $obj | Out-Null
+          $outDir = (Resolve-Path $out).Path.TrimEnd('\') + '\'
+          $intDir = (Resolve-Path $obj).Path.TrimEnd('\') + '\'
+          & $msbuild (Join-Path $src "Norrdisk\Norrdisk.vcxproj") /nologo /m /v:m /p:Configuration=Release /p:Platform=x64 /p:OutDir=$outDir /p:IntDir=$intDir
+          if ($LASTEXITCODE -ne 0) { throw "msbuild exit $LASTEXITCODE" }
+          Copy-Item (Join-Path $out "Norrdisk_X64.exe") (Join-Path $env:RUNNER_TEMP "Norrdisk.exe") -Force
+
+      - name: Capture Windows reference on VHD and compare with core
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Join-Path $env:RUNNER_TEMP "Norrdisk.exe"
+          $work = Join-Path $env:RUNNER_TEMP "norr-ref"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+
+          function New-Vhd([string]$Path, [int]$SizeMB) {
+            $dp = @"
+          create vdisk file="$Path" maximum=$SizeMB type=expandable
+          attach vdisk
+          "@
+            $dp | diskpart | Out-Host
+          }
+          function Get-VhdDiskNumber([string]$Path) {
+            $img = Get-DiskImage -ImagePath $Path
+            if (-not $img.Attached) { throw "VHD not attached: $Path" }
+            return $img.Number
+          }
+          function Dismount-Vhd([string]$Path) {
+            @"
+          select vdisk file="$Path"
+          detach vdisk
+          "@ | diskpart | Out-Host
+          }
+
+          $sizes = @(
+            @{ Name = "4g"; MB = 4096 },
+            @{ Name = "16g"; MB = 16384 }
+          )
+          $report = Join-Path $work "windows-reference.txt"
+          "" | Set-Content $report
+
+          foreach ($s in $sizes) {
+            $vhd = Join-Path $work ("win-" + $s.Name + ".vhd")
+            if (Test-Path $vhd) { Remove-Item $vhd -Force }
+            New-Vhd $vhd $s.MB
+            Start-Sleep -Seconds 2
+            $num = Get-VhdDiskNumber $vhd
+            Write-Host "VHD $($s.Name) disk $num"
+            $disk = Get-Disk -Number $num
+            if ($disk.BusType -eq "USB") { throw "unexpected USB bus for VHD" }
+            # Never touch disk 0.
+            if ($num -eq 0) { throw "refusing disk 0" }
+            $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/I","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+            Write-Host "Norrdisk install exit $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) {
+              if (Test-Path (Join-Path $env:RUNNER_TEMP "cli_log.txt")) { Get-Content (Join-Path $env:RUNNER_TEMP "cli_log.txt") | Out-Host }
+              $log = Join-Path $env:LOCALAPPDATA "Norrsticka\log.txt"
+              if (Test-Path $log) { Get-Content $log -Encoding Unicode | Select-Object -Last 80 | Out-Host }
+              throw "Norrdisk install failed for $($s.Name)"
+            }
+            Dismount-Vhd $vhd
+
+            $core = Join-Path $work ("core-" + $s.Name + ".img")
+            $bytes = [int64]$s.MB * 1MB
+            $fs = [System.IO.File]::Create($core)
+            $fs.SetLength($bytes)
+            $fs.Close()
+            $coreExe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-core\target\release\norrsticka-core.exe"
+            & $coreExe install $core --payload (Join-Path $env:GITHUB_WORKSPACE "payload\norr.disk.img.xz") --fresh
+            if ($LASTEXITCODE -ne 0) { throw "core install failed" }
+
+            python --version
+            python -c @"
+          import struct, sys
+          def load(path):
+              f=open(path,'rb'); mbr=f.read(512); f.close(); return mbr
+          def parts(mbr):
+              out=[]
+              for i in range(2):
+                  e=mbr[446+i*16:462+i*16]
+                  out.append((e[0], e[4], int.from_bytes(e[8:12],'little'), int.from_bytes(e[12:16],'little')))
+              return out
+          win=sys.argv[1]; core=sys.argv[2]
+          wm=load(win); cm=load(core)
+          wp=parts(wm); cp=parts(cm)
+          print('windows parts', wp)
+          print('core parts', cp)
+          if wp != cp:
+              raise SystemExit('partition table differs')
+          def boot(path, start):
+              f=open(path,'rb'); f.seek(start*512); b=f.read(512); f.close(); return b
+          wv=boot(win, wp[0][2]); cv=boot(core, cp[0][2])
+          print('windows p1 oem', wv[3:11], 'serial', hex(int.from_bytes(wv[100:104],'little')))
+          print('core    p1 oem', cv[3:11], 'serial', hex(int.from_bytes(cv[100:104],'little')))
+          # label
+          def label(path, start, vbr):
+              heap=int.from_bytes(vbr[88:92],'little'); root=int.from_bytes(vbr[96:100],'little'); spc=1<<vbr[109]
+              f=open(path,'rb'); f.seek((start+heap+(root-2)*spc)*512); d=f.read(32); f.close()
+              n=d[1]; return d[2:2+n*2].decode('utf-16le')
+          print('windows label', repr(label(win, wp[0][2], wv)))
+          print('core    label', repr(label(core, cp[0][2], cv)))
+          wh=int.from_bytes(boot(win, wp[1][2])[0x1C:0x20],'little')
+          ch=int.from_bytes(boot(core, cp[1][2])[0x1C:0x20],'little')
+          print('windows hidden', wh, 'p2', wp[1][2], 'match', wh==wp[1][2])
+          print('core    hidden', ch, 'p2', cp[1][2], 'match', ch==cp[1][2])
+          # Compare P1 VBR and P2 except hidden already patched equally; UUID/sig random.
+          if wv != cv:
+              diffs=[i for i in range(512) if wv[i]!=cv[i]]
+              raise SystemExit('P1 VBR differs at '+str(diffs[:20]))
+          # Compare P2 payload after hidden patch
+          def p2(path, start, count):
+              f=open(path,'rb'); f.seek(start*512); b=f.read(count*512); f.close(); return b
+          if p2(win, wp[1][2], wp[1][3]) != p2(core, cp[1][2], cp[1][3]):
+              raise SystemExit('P2 differs')
+          # Compare P1 first 8 MiB (formatter metadata)
+          def head(path, start):
+              f=open(path,'rb'); f.seek(start*512); b=f.read(8*1024*1024); f.close(); return b
+          if head(win, wp[0][2]) != head(core, cp[0][2]):
+              raise SystemExit('P1 metadata differs from Windows reference')
+          print('COMPARE PASS', win)
+          "@ $vhd $core
+            if ($LASTEXITCODE -ne 0) { throw "compare failed for $($s.Name)" }
+            Add-Content $report "PASS $($s.Name)"
+          }
+          Get-Content $report
