@@ -120,11 +120,18 @@ component PrimaryBtn inherits Rectangle {
     HorizontalLayout {
         alignment: center;
         spacing: 8px;
-        if show-icon: Image {
-            source: icon;
+        if show-icon: Rectangle {
             width: 20px;
             height: 20px;
-            colorize: enabled ? text-color : Theme.colors.disabled-fg;
+            horizontal-stretch: 0;
+            vertical-stretch: 0;
+            y: (parent.height - self.height) / 2;
+            Image {
+                width: 20px;
+                height: 20px;
+                source: icon;
+                colorize: enabled ? text-color : Theme.colors.disabled-fg;
+            }
         }
         Text {
             text: label;
@@ -132,6 +139,7 @@ component PrimaryBtn inherits Rectangle {
             font-size: font-size;
             font-weight: 600;
             vertical-alignment: center;
+            horizontal-stretch: 0;
         }
     }
     touch := TouchArea {
@@ -170,11 +178,18 @@ component GhostBtn inherits Rectangle {
     HorizontalLayout {
         alignment: center;
         spacing: 8px;
-        if show-icon: Image {
-            source: icon;
+        if show-icon: Rectangle {
             width: 16px;
             height: 16px;
-            colorize: text-color;
+            horizontal-stretch: 0;
+            vertical-stretch: 0;
+            y: (parent.height - self.height) / 2;
+            Image {
+                width: 16px;
+                height: 16px;
+                source: icon;
+                colorize: text-color;
+            }
         }
         Text {
             text: label;
@@ -182,6 +197,7 @@ component GhostBtn inherits Rectangle {
             font-size: 14px;
             font-weight: 600;
             vertical-alignment: center;
+            horizontal-stretch: 0;
         }
     }
     TouchArea {
@@ -222,6 +238,7 @@ export component AppWindow inherits Window {
     in-out property <int> focus-index: 0;
     in-out property <int> dialog-focus: 0;
     in-out property <bool> enter-armed: true;
+    in-out property <bool> keyboard-focus: false;
 
     callback select-device(int);
     callback refresh-list();
@@ -273,7 +290,8 @@ export component AppWindow inherits Window {
         y: parent.height - self.height;
         width: 192px;
         height: 144px;
-        source: @image-url("frost.png");
+        source: @image-url("frost-on-bg.png");
+        image-fit: fill;
     }
 
     wordmark := Rectangle {
@@ -360,7 +378,7 @@ export component AppWindow inherits Window {
         accessible-expanded: list-open;
         Image {
             x: 12px;
-            y: 10px;
+            y: (parent.height - self.height) / 2;
             width: 20px;
             height: 20px;
             source: @image-url("icons/usb.svg");
@@ -406,7 +424,7 @@ export component AppWindow inherits Window {
         }
         Image {
             x: 312px;
-            y: 12px;
+            y: (parent.height - self.height) / 2;
             width: 16px;
             height: 16px;
             source: @image-url("icons/chevron-down.svg");
@@ -416,6 +434,7 @@ export component AppWindow inherits Window {
             enabled: controls-on;
             mouse-cursor: controls-on ? pointer : default;
             clicked => {
+                root.keyboard-focus = false;
                 root.list-open = !root.list-open;
                 root.focus-index = 0;
             }
@@ -426,7 +445,7 @@ export component AppWindow inherits Window {
             width: parent.width + 8px;
             height: parent.height + 8px;
             radius: 10px;
-            active: root.focus-index == 0 && controls-on && dialog == none;
+            active: root.keyboard-focus && root.focus-index == 0 && controls-on && dialog == none;
         }
     }
 
@@ -436,8 +455,8 @@ export component AppWindow inherits Window {
         icon: @image-url("icons/refresh-cw.svg");
         label: t-refresh;
         enabled: controls-on;
-        focused: root.focus-index == 1 && controls-on && dialog == none;
-        clicked => { root.refresh-list(); }
+        focused: root.keyboard-focus && root.focus-index == 1 && controls-on && dialog == none;
+        clicked => { root.keyboard-focus = false; root.refresh-list(); }
     }
 
     card := Rectangle {
@@ -457,11 +476,18 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: center;
-                Image {
-                    source: @image-url("icons/usb.svg");
+                Rectangle {
                     width: 20px;
                     height: 20px;
-                    colorize: Theme.colors.ice;
+                    horizontal-stretch: 0;
+                    vertical-stretch: 0;
+                    y: (parent.height - self.height) / 2;
+                    Image {
+                        width: 20px;
+                        height: 20px;
+                        source: @image-url("icons/usb.svg");
+                        colorize: Theme.colors.ice;
+                    }
                 }
                 Text {
                     text: t-on-stick;
@@ -469,6 +495,7 @@ export component AppWindow inherits Window {
                     font-size: 14px;
                     font-weight: 600;
                     vertical-alignment: center;
+                    horizontal-stretch: 0;
                 }
             }
             Text {
@@ -501,17 +528,31 @@ export component AppWindow inherits Window {
                 height: 20px;
                 alignment: center;
                 spacing: 8px;
-                if view == done: Image {
-                    source: @image-url("icons/circle-check.svg");
+                if view == done: Rectangle {
                     width: 16px;
                     height: 16px;
-                    colorize: Theme.colors.accent;
+                    horizontal-stretch: 0;
+                    vertical-stretch: 0;
+                    y: (parent.height - self.height) / 2;
+                    Image {
+                        width: 16px;
+                        height: 16px;
+                        source: @image-url("icons/circle-check.svg");
+                        colorize: Theme.colors.accent;
+                    }
                 }
                 if view != done: Rectangle {
                     width: 8px;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: Theme.colors.accent;
+                    height: 20px;
+                    horizontal-stretch: 0;
+                    vertical-stretch: 0;
+                    Rectangle {
+                        y: 6px;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Theme.colors.accent;
+                    }
                 }
                 Text {
                     text: t-status;
@@ -542,11 +583,18 @@ export component AppWindow inherits Window {
                     height: 20px;
                     alignment: center;
                     spacing: 8px;
-                    Image {
-                        source: @image-url("icons/circle-x.svg");
+                    Rectangle {
                         width: 16px;
                         height: 16px;
-                        colorize: Theme.colors.danger;
+                        horizontal-stretch: 0;
+                        vertical-stretch: 0;
+                        y: (parent.height - self.height) / 2;
+                        Image {
+                            width: 16px;
+                            height: 16px;
+                            source: @image-url("icons/circle-x.svg");
+                            colorize: Theme.colors.danger;
+                        }
                     }
                     Text {
                         text: error-line1;
@@ -603,8 +651,8 @@ export component AppWindow inherits Window {
         label: t-install;
         icon: @image-url("icons/download.svg");
         enabled: controls-on;
-        focused: root.focus-index == 2 && controls-on && dialog == none;
-        clicked => { root.install-clicked(); }
+        focused: root.keyboard-focus && root.focus-index == 2 && controls-on && dialog == none;
+        clicked => { root.keyboard-focus = false; root.install-clicked(); }
     }
 
     lang-btn := Rectangle {
@@ -627,7 +675,7 @@ export component AppWindow inherits Window {
         TouchArea {
             enabled: lang-on;
             mouse-cursor: pointer;
-            clicked => { root.toggle-language(); }
+            clicked => { root.keyboard-focus = false; root.toggle-language(); }
         }
         FocusRing {
             x: -4px;
@@ -635,7 +683,7 @@ export component AppWindow inherits Window {
             width: parent.width + 8px;
             height: parent.height + 8px;
             radius: 6px;
-            active: root.focus-index == 3 && lang-on && dialog == none;
+            active: root.keyboard-focus && root.focus-index == 3 && lang-on && dialog == none;
         }
     }
 
@@ -686,10 +734,12 @@ export component AppWindow inherits Window {
         enabled: dialog == none;
         key-pressed(event) => {
             if event.text == Key.Tab && !event.modifiers.shift {
+                root.keyboard-focus = true;
                 root.advance-focus(1);
                 return accept;
             }
             if event.text == Key.Tab && event.modifiers.shift {
+                root.keyboard-focus = true;
                 root.advance-focus(-1);
                 return accept;
             }
@@ -698,6 +748,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (event.text == Key.Return || event.text == " ") && root.focus-index == 0 && controls-on {
+                root.keyboard-focus = true;
                 root.list-open = !root.list-open;
                 return accept;
             }
