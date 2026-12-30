@@ -15,7 +15,7 @@ mod progress;
 
 pub use device_guard::allow_block_target;
 #[cfg(target_os = "linux")]
-pub use device_guard::{linux_is_system_disk, linux_is_usb, linux_whole_disks};
+pub use device_guard::{linux_is_system_disk, linux_is_usb, linux_system_disks, linux_whole_disks};
 
 pub use detect::{inspect, inspect_target, StickInfo, VersionKind};
 pub use error::Error;

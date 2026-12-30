@@ -111,7 +111,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn empty_usb_serial_refuses() {
         let mut stick = usb();
         stick.serial.clear();

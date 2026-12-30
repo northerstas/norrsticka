@@ -44,8 +44,12 @@ fn linux_allow(path: &Path, allow_virtual: bool) -> Result<()> {
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .ok_or_else(|| Error::msg("device path is missing a name"))?;
-    if linux_is_system_disk(&name) {
-        return Err(Error::msg("refusing the system disk"));
+    match linux_system_disks() {
+        None => return Err(Error::msg("refusing write: the system disk could not be identified")),
+        Some(disks) if disks.iter().any(|d| d == &name) => {
+            return Err(Error::msg("refusing the system disk"));
+        }
+        Some(_) => {}
     }
     if name.starts_with("loop") {
         if allow_virtual && linux_loop_has_backing(&name) {
@@ -72,7 +76,17 @@ pub fn linux_is_usb(name: &str) -> bool {
 
 #[cfg(target_os = "linux")]
 pub fn linux_is_system_disk(name: &str) -> bool {
-    let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+    match linux_system_disks() {
+        None => true,
+        Some(disks) => disks.iter().any(|d| d == name),
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn linux_system_disks() -> Option<Vec<String>> {
+    let mounts = std::fs::read_to_string("/proc/mounts").ok()?;
+    let mut found_root = false;
+    let mut out = Vec::new();
     for line in mounts.lines() {
         let mut parts = line.split_whitespace();
         let Some(dev) = parts.next() else { continue };
@@ -80,11 +94,24 @@ pub fn linux_is_system_disk(name: &str) -> bool {
         if mnt != "/" && mnt != "/boot" && mnt != "/boot/efi" && mnt != "/usr" {
             continue;
         }
-        if linux_whole_disks(dev).iter().any(|d| d == name) {
-            return true;
+        if mnt == "/" {
+            found_root = true;
+        }
+        let disks = linux_whole_disks(dev);
+        if disks.is_empty() {
+            return None;
+        }
+        for disk in disks {
+            if !out.iter().any(|d| d == &disk) {
+                out.push(disk);
+            }
         }
     }
-    false
+    if !found_root || out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -103,14 +130,27 @@ fn collect_whole_disks(dev: &str, out: &mut Vec<String>, seen: &mut Vec<String>)
     }
     seen.push(name.clone());
     let sys = std::path::PathBuf::from("/sys/class/block").join(&name);
+    if !sys.exists() {
+        return;
+    }
+    // Whole disks also expose an empty slaves directory. Only a non-empty
+    // slaves list means a stacked device such as device-mapper or LUKS.
     let slaves = sys.join("slaves");
     if slaves.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(&slaves) {
-            for ent in entries.flatten() {
-                collect_whole_disks(&ent.file_name().to_string_lossy(), out, seen);
+        let children: Vec<String> = std::fs::read_dir(&slaves)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|ent| ent.file_name().to_string_lossy().to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !children.is_empty() {
+            for child in children {
+                collect_whole_disks(&child, out, seen);
             }
+            return;
         }
-        return;
     }
     if sys.join("partition").exists() {
         if let Ok(parent) = std::fs::canonicalize(sys.join("..")) {
@@ -298,4 +338,32 @@ fn windows_bus_and_serial(path: &Path) -> Result<(u32, String)> {
         String::from_utf8_lossy(&slice[..end]).trim().to_string()
     };
     Ok((bus, serial))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whole_disk_root_is_marked_system() {
+        let mounts = std::fs::read_to_string("/proc/mounts").expect("read /proc/mounts");
+        let root = mounts
+            .lines()
+            .find(|line| line.split_whitespace().nth(1) == Some("/"))
+            .expect("root mount");
+        let dev = root.split_whitespace().next().expect("root device");
+        let disks = linux_whole_disks(dev);
+        assert!(
+            !disks.is_empty(),
+            "whole-disk root {dev} resolved to {disks:?}"
+        );
+        let system = linux_system_disks().expect("system disks must be identifiable");
+        for disk in &disks {
+            assert!(
+                linux_is_system_disk(disk),
+                "{disk} holds / and must be the system disk"
+            );
+            assert!(system.iter().any(|d| d == disk));
+        }
+    }
 }

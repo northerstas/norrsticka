@@ -140,6 +140,7 @@ pub fn map_core_error(err: &norrsticka_core::Error, wrote: bool) -> InstallError
         || text.contains("empty serial")
         || text.contains("loop device")
         || text.contains("could not be identified")
+        || text.contains("system disk could not")
     {
         return InstallError::NotAllowed;
     }
