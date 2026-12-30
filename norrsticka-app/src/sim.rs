@@ -111,12 +111,13 @@ impl InstallerBackend for SimulatedBackend {
         self.sticks.iter().map(|s| s.device.clone()).collect()
     }
 
-    fn inspect(&mut self, id: &str) -> StickKind {
-        self.sticks
+    fn inspect(&mut self, id: &str) -> Result<StickKind, InstallError> {
+        Ok(self
+            .sticks
             .iter()
             .find(|s| s.device.id == id)
             .map(|s| s.kind.clone())
-            .unwrap_or(StickKind::None)
+            .unwrap_or(StickKind::None))
     }
 
     fn start_install(&mut self, id: &str, mode: InstallMode) -> Result<(), InstallError> {
@@ -228,9 +229,9 @@ mod tests {
             }
         }
         match backend.inspect("sim-generic-64") {
-            StickKind::Installed {
+            Ok(StickKind::Installed {
                 version: StickVersion::Semver(v),
-            } => assert_eq!(v, crate::version()),
+            }) => assert_eq!(v, crate::version()),
             other => panic!("expected installed current version, got {other:?}"),
         }
         let _ = fs::metadata(".");
@@ -251,9 +252,9 @@ mod tests {
             other => panic!("expected busy before write, got {other:?}"),
         }
         match backend.inspect("sim-busy-64") {
-            StickKind::Installed {
+            Ok(StickKind::Installed {
                 version: StickVersion::Semver(v),
-            } => assert_eq!(v, "1.0.0"),
+            }) => assert_eq!(v, "1.0.0"),
             other => panic!("busy stick version should stay, got {other:?}"),
         }
     }

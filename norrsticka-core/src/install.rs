@@ -23,6 +23,8 @@ pub struct InstallRequest<'a> {
     pub image: &'a Path,
     pub payload_xz: &'a Path,
     pub mode: InstallMode,
+    /// Loop devices are refused unless this test-only flag is set.
+    pub allow_virtual: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -37,9 +39,11 @@ pub fn install(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Resu
     install_image(req, &mut img, progress)
 }
 
-/// Write a validated image file or block device. The caller must already have
-/// refused the system disk, internal disks, and any identity mismatch.
+/// Write a validated image file or block device.
+/// A block device is refused unless it is USB, not the system disk, and has a serial.
+/// Loop devices need `allow_virtual`. The default `install()` path still refuses device paths.
 pub fn install_target(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Result<InstallResult> {
+    crate::device_guard::allow_block_target(req.image, req.allow_virtual)?;
     let mut img = Image::open_rw_target(req.image)?;
     install_image(req, &mut img, progress)
 }
@@ -93,6 +97,11 @@ fn update_boot(
     let mut mbr = [0u8; 512];
     img.read_at(0, &mut mbr)?;
     let uuid = info.uuid;
+    let p1_before = hash_range(
+        img,
+        info.p1_start as u64 * SECTOR,
+        info.p1_count as u64 * SECTOR,
+    )?;
 
     report(progress, Stage::WriteP2, 30);
     let mut p2 = payload.to_vec();
@@ -112,14 +121,32 @@ fn update_boot(
     if now[384..400] != uuid {
         return Err(Error::msg("UUID changed unexpectedly during update"));
     }
-    // Confirm P1 boot sector is still the same exFAT volume.
-    let mut p1boot = [0u8; 512];
-    img.read_at(info.p1_start as u64 * SECTOR, &mut p1boot)?;
-    if &p1boot[3..11] != b"EXFAT   " {
+    let p1_after = hash_range(
+        img,
+        info.p1_start as u64 * SECTOR,
+        info.p1_count as u64 * SECTOR,
+    )?;
+    if p1_before != p1_after {
         return Err(Error::msg("P1 changed unexpectedly during update"));
     }
     img.flush()?;
     Ok(())
+}
+
+fn hash_range(img: &mut Image, offset: u64, len: u64) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    let mut left = len;
+    let mut at = offset;
+    let mut buf = vec![0u8; 1024 * 1024];
+    while left > 0 {
+        let n = left.min(buf.len() as u64) as usize;
+        img.read_at(at, &mut buf[..n])?;
+        hasher.update(&buf[..n]);
+        at += n as u64;
+        left -= n as u64;
+    }
+    Ok(crate::p2::hex(&hasher.finalize()))
 }
 
 fn fresh_install(

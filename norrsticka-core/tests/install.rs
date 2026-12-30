@@ -261,6 +261,7 @@ fn fresh_install_4g_fsck_and_layout() {
     let req = InstallRequest {
         image: &img,
         payload_xz: &payload(),
+        allow_virtual: false,
         mode: InstallMode::Fresh,
     };
     let r = install(req, &mut ()).expect("install");
@@ -287,6 +288,7 @@ fn update_keeps_p1_file_mbr_uuid() {
         InstallRequest {
             image: &img,
             payload_xz: &payload(),
+            allow_virtual: false,
             mode: InstallMode::Fresh,
         },
         &mut (),
@@ -310,6 +312,7 @@ fn update_keeps_p1_file_mbr_uuid() {
         InstallRequest {
             image: &img,
             payload_xz: &payload(),
+            allow_virtual: false,
             mode: InstallMode::Auto,
         },
         &mut (),
@@ -338,6 +341,7 @@ fn explicit_fresh_rewrites() {
         InstallRequest {
             image: &img,
             payload_xz: &payload(),
+            allow_virtual: false,
             mode: InstallMode::Fresh,
         },
         &mut (),
@@ -348,6 +352,7 @@ fn explicit_fresh_rewrites() {
         InstallRequest {
             image: &img,
             payload_xz: &payload(),
+            allow_virtual: false,
             mode: InstallMode::Fresh,
         },
         &mut (),
@@ -366,6 +371,7 @@ fn refuse_bad_payload() {
         InstallRequest {
             image: &img,
             payload_xz: &bad,
+            allow_virtual: false,
             mode: InstallMode::Fresh,
         },
         &mut (),
@@ -382,6 +388,7 @@ fn reserved_space_layout_is_detected() {
         InstallRequest {
             image: &img,
             payload_xz: &payload(),
+            allow_virtual: false,
             mode: InstallMode::Fresh,
         },
         &mut (),
@@ -417,6 +424,7 @@ fn reserved_space_layout_is_detected() {
         InstallRequest {
             image: &img,
             payload_xz: &payload(),
+            allow_virtual: false,
             mode: InstallMode::Auto,
         },
         &mut (),
@@ -432,4 +440,23 @@ fn reserved_space_layout_is_detected() {
 fn refuse_device_path() {
     let err = inspect(Path::new("/dev/sda")).unwrap_err();
     assert!(err.to_string().contains("device") || err.to_string().contains("regular") || err.to_string().contains("No such"));
+}
+
+#[test]
+fn install_target_refuses_internal_disk() {
+    let err = norrsticka_core::install_target(
+        InstallRequest {
+            image: Path::new("/dev/vdc"),
+            payload_xz: Path::new("/tmp/does-not-matter.xz"),
+            allow_virtual: true,
+            mode: InstallMode::Fresh,
+        },
+        &mut (),
+    )
+    .unwrap_err();
+    let text = err.to_string();
+    assert!(
+        text.contains("system") || text.contains("USB") || text.contains("refusing"),
+        "{text}"
+    );
 }

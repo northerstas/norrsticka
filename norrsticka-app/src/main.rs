@@ -294,8 +294,10 @@ fn main() {
             let ui = ui_weak.unwrap();
             let mut app = app.borrow_mut();
             if let Some(dev) = app.devices.get(index as usize).cloned() {
-                let stick = app.backend.inspect(&dev.id);
-                app.model.select_device(dev.id, stick);
+                match app.backend.inspect(&dev.id) {
+                    Ok(stick) => app.model.select_device(dev.id, stick),
+                    Err(err) => app.model.inspect_failed(err),
+                }
             }
             app.apply(&ui);
             ui.invoke_focus_device();
@@ -310,13 +312,20 @@ fn main() {
             app.devices = app.backend.list_devices();
             let still = app.model.selected_id.clone().and_then(|id| {
                 if app.devices.iter().any(|d| d.id == id) {
-                    let stick = app.backend.inspect(&id);
-                    Some((id, stick))
+                    match app.backend.inspect(&id) {
+                        Ok(stick) => Some((id, stick)),
+                        Err(err) => {
+                            app.model.inspect_failed(err);
+                            None
+                        }
+                    }
                 } else {
                     None
                 }
             });
-            app.model.refresh(still);
+            if app.model.view != FlowView::Error {
+                app.model.refresh(still);
+            }
             app.apply(&ui);
         });
     }
@@ -327,8 +336,14 @@ fn main() {
             let ui = ui_weak.unwrap();
             let mut app = app.borrow_mut();
             if let Some(id) = app.model.selected_id.clone() {
-                let stick = app.backend.inspect(&id);
-                app.model.stick = stick;
+                match app.backend.inspect(&id) {
+                    Ok(stick) => app.model.stick = stick,
+                    Err(err) => {
+                        app.model.inspect_failed(err);
+                        app.apply(&ui);
+                        return;
+                    }
+                }
             }
             app.model.click_install();
             app.apply(&ui);

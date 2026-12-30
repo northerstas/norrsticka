@@ -76,6 +76,18 @@ impl Model {
         }
     }
 
+    pub fn inspect_failed(&mut self, error: crate::backend::InstallError) {
+        if self.view == ViewState::Installing {
+            return;
+        }
+        self.view = ViewState::Error;
+        self.dialog = Dialog::None;
+        self.percent = 0;
+        self.wrote = false;
+        self.error = Some(error);
+        self.stick = StickKind::None;
+    }
+
     pub fn click_install(&mut self) {
         if self.view == ViewState::Installing || self.dialog != Dialog::None {
             return;

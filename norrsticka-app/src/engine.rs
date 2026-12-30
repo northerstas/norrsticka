@@ -40,10 +40,6 @@ pub fn write_target(
     #[cfg(windows)]
     let _locked = crate::windows::prepare_write(now)?;
 
-    // Re-read identity after unmount/lock, immediately before writing.
-    let again = current_identity(&now.path)?;
-    reverify(expected, &again, allow_virtual)?;
-
     let payload_path = payload::write_temp_payload().map_err(|_| InstallError::Payload)?;
     {
         let mut p = progress.lock().unwrap();
@@ -52,6 +48,10 @@ pub fn write_target(
             wrote: false,
         };
     }
+
+    // Last identity check, immediately before the write. Payload unpack is already done.
+    let again = current_identity(&now.path)?;
+    reverify(expected, &again, allow_virtual)?;
     let progress_clone = progress.clone();
     let mut sink = move |pr: norrsticka_core::Progress| {
         let wrote = matches!(
@@ -73,6 +73,7 @@ pub fn write_target(
         image: again.path.as_path(),
         payload_xz: payload_path.as_path(),
         mode: core_mode,
+        allow_virtual,
     };
     match install_target(req, &mut sink) {
         Ok(_) => {
@@ -133,6 +134,17 @@ pub fn map_core_error(err: &norrsticka_core::Error, wrote: bool) -> InstallError
     }
     if text.contains("too small") {
         return InstallError::TooSmall;
+    }
+    if text.contains("system disk")
+        || text.contains("not usb")
+        || text.contains("empty serial")
+        || text.contains("loop device")
+        || text.contains("could not be identified")
+    {
+        return InstallError::NotAllowed;
+    }
+    if text.contains("update refused") {
+        return InstallError::Unreadable;
     }
     if text.contains("no such file") || text.contains("os error 2") {
         return InstallError::Removed;

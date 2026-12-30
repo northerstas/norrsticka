@@ -83,6 +83,7 @@ fn cmd_install(args: &[String]) -> i32 {
     let req = InstallRequest {
         image: image_path.as_path(),
         payload_xz: payload_path.as_path(),
+        allow_virtual: false,
         mode: if fresh {
             InstallMode::Fresh
         } else {

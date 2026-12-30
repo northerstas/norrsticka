@@ -83,9 +83,9 @@ fn identity_for_block(name: &str) -> Option<Identity> {
         .or_else(|| read_trim(sys.join("device/wwid")))
         .unwrap_or_default();
     let loop_dev = name.starts_with("loop");
-    let usb = !loop_dev && is_usb(&sys);
+    let usb = !loop_dev && norrsticka_core::linux_is_usb(name);
     let path = PathBuf::from("/dev").join(name);
-    let system = is_system_disk(name);
+    let system = norrsticka_core::linux_is_system_disk(name);
     let mut serial = serial;
     let mut model = model;
     if loop_dev {
@@ -108,21 +108,6 @@ fn identity_for_block(name: &str) -> Option<Identity> {
     })
 }
 
-fn is_usb(sys: &Path) -> bool {
-    let device = sys.join("device");
-    let real = fs::canonicalize(&device).unwrap_or(device);
-    let text = real.to_string_lossy();
-    if text.contains("/usb") {
-        return true;
-    }
-    if let Ok(rem) = fs::read_to_string(sys.join("removable")) {
-        if rem.trim() == "1" && text.contains("/usb") {
-            return true;
-        }
-    }
-    false
-}
-
 fn loop_backing(name: &str) -> Option<String> {
     let p = PathBuf::from("/sys/block").join(name).join("loop/backing_file");
     let s = fs::read_to_string(p).ok()?;
@@ -134,37 +119,8 @@ fn loop_backing(name: &str) -> Option<String> {
     }
 }
 
-fn is_system_disk(name: &str) -> bool {
-    let mounts = fs::read_to_string("/proc/mounts").unwrap_or_default();
-    for line in mounts.lines() {
-        let mut parts = line.split_whitespace();
-        let Some(dev) = parts.next() else { continue };
-        let Some(mnt) = parts.next() else { continue };
-        if mnt != "/" && mnt != "/boot" && mnt != "/boot/efi" && mnt != "/usr" {
-            continue;
-        }
-        if disk_of(dev).as_deref() == Some(name) {
-            return true;
-        }
-    }
-    false
-}
-
-fn disk_of(dev: &str) -> Option<String> {
-    let path = Path::new(dev);
-    let name = path.file_name()?.to_string_lossy().to_string();
-    if PathBuf::from("/sys/block").join(&name).exists() {
-        return Some(name);
-    }
-    // partition: look up parent
-    let sys = PathBuf::from("/sys/class/block").join(&name);
-    let parent = fs::canonicalize(sys.join("..")).ok()?;
-    let parent_name = parent.file_name()?.to_string_lossy().to_string();
-    if PathBuf::from("/sys/block").join(&parent_name).exists() {
-        Some(parent_name)
-    } else {
-        None
-    }
+fn disks_of(dev: &str) -> Vec<String> {
+    norrsticka_core::linux_whole_disks(dev)
 }
 
 pub fn prepare_write(id: &Identity) -> Result<(), InstallError> {
@@ -184,7 +140,7 @@ fn unmount_children(disk: &Path) -> Result<(), InstallError> {
     for line in mounts.lines() {
         let mut parts = line.split_whitespace();
         let Some(dev) = parts.next() else { continue };
-        if disk_of(dev).as_deref() != Some(name.as_str()) {
+        if !disks_of(dev).iter().any(|d| d == &name) {
             continue;
         }
         let status = Command::new("umount").arg(dev).status();

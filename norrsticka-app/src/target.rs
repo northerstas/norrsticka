@@ -32,6 +32,9 @@ pub fn allow_write(id: &Identity, allow_virtual: bool) -> Result<(), InstallErro
         return Err(InstallError::TooSmall);
     }
     if id.usb && !id.loop_dev && !id.image_file {
+        if id.serial.trim().is_empty() {
+            return Err(InstallError::NotAllowed);
+        }
         return Ok(());
     }
     if allow_virtual && (id.loop_dev || id.image_file) && !id.system {
@@ -105,6 +108,14 @@ mod tests {
         loop_id.path = PathBuf::from("/dev/loop0");
         assert_eq!(allow_write(&loop_id, false), Err(InstallError::NotAllowed));
         assert!(allow_write(&loop_id, true).is_ok());
+    }
+
+    #[test]
+    #[test]
+    fn empty_usb_serial_refuses() {
+        let mut stick = usb();
+        stick.serial.clear();
+        assert_eq!(allow_write(&stick, false), Err(InstallError::NotAllowed));
     }
 
     #[test]

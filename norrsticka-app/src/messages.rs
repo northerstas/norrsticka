@@ -75,6 +75,14 @@ pub fn error_text(error: &InstallError, english: bool) -> (String, String, Strin
             "The helper program could not be started.",
             "Run the command with sudo, or try again.",
         ),
+        (InstallError::Unreadable, false) => (
+            "Stickans innehåll kunde inte läsas.",
+            "Uppdatera enhetslistan och försök igen. Stickan raderas inte.",
+        ),
+        (InstallError::Unreadable, true) => (
+            "The stick contents could not be read.",
+            "Refresh the device list and try again. The stick is not erased.",
+        ),
         (InstallError::Failed | InstallError::FailedAfterWrite, false) => (
             "Installationen misslyckades.",
             "Uppdatera enhetslistan och försök igen.",

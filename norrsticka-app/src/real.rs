@@ -69,22 +69,20 @@ impl InstallerBackend for RealBackend {
             .collect()
     }
 
-    fn inspect(&mut self, id: &str) -> StickKind {
+    fn inspect(&mut self, id: &str) -> Result<StickKind, InstallError> {
         let Some(expected) = self.ids.get(id).cloned() else {
-            return StickKind::None;
+            return Ok(StickKind::None);
         };
         match current_identity(&expected.path) {
             Ok(now) => {
-                if crate::target::reverify(&expected, &now, self.allow_virtual).is_err() {
-                    return StickKind::None;
-                }
+                crate::target::reverify(&expected, &now, self.allow_virtual)?;
             }
-            Err(_) => return StickKind::None,
+            Err(err) => return Err(err),
         }
         match inspect_kind(expected.path.as_path()) {
-            Ok(kind) => kind,
+            Ok(kind) => Ok(kind),
             Err(InstallError::Permission) => helper_inspect(&expected, self.allow_virtual),
-            Err(_) => StickKind::Empty,
+            Err(_) => Err(InstallError::Unreadable),
         }
     }
 
@@ -156,12 +154,10 @@ fn needs_helper() -> bool {
     }
 }
 
-fn helper_inspect(expected: &Identity, allow_virtual: bool) -> StickKind {
+fn helper_inspect(expected: &Identity, allow_virtual: bool) -> Result<StickKind, InstallError> {
     match run_helper("inspect", expected, false, allow_virtual) {
-        Ok(out) => parse_kind(&out),
-        Err(_) => StickKind::Installed {
-            version: crate::backend::StickVersion::Unknown,
-        },
+        Ok(out) => Ok(parse_kind(&out)),
+        Err(err) => Err(err),
     }
 }
 

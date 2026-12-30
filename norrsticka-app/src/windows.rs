@@ -65,10 +65,13 @@ struct VolumeDiskExtents {
 pub fn list_identities(allow_virtual: bool) -> Vec<Identity> {
     let mut out = Vec::new();
     let system = system_disk_numbers();
+    if system.is_empty() {
+        return out;
+    }
     for n in 0..64u32 {
         let path = PathBuf::from(format!("\\\\.\\PhysicalDrive{n}"));
         if let Some(id) = identity_for_drive(&path, n, &system) {
-            if id.usb && !id.system {
+            if id.usb && !id.system && !id.serial.trim().is_empty() {
                 out.push(id);
             } else if allow_virtual && !id.system && !id.usb {
                 // Virtual disks stay hidden unless the test switch is set.
@@ -98,6 +101,9 @@ pub fn identity_for_path(path: &Path) -> Result<Identity, InstallError> {
         });
     }
     let system = system_disk_numbers();
+    if system.is_empty() {
+        return Err(InstallError::NotAllowed);
+    }
     let n = drive_number(path).ok_or(InstallError::NotAllowed)?;
     identity_for_drive(path, n, &system).ok_or(InstallError::Removed)
 }
@@ -191,15 +197,17 @@ fn cstr_at(buf: &[u8], offset: u32) -> String {
 
 fn system_disk_numbers() -> Vec<u32> {
     let mut out = Vec::new();
-    if let Some(n) = disk_number_of_volume("\\\\.\\C:") {
-        out.push(n);
+    if let Some(nums) = volume_disk_numbers("\\\\.\\C:") {
+        out.extend(nums);
     }
     if let Ok(windir) = std::env::var("SystemRoot") {
         if let Some(letter) = windir.chars().next() {
             let vol = format!("\\\\.\\{}:", letter.to_ascii_uppercase());
-            if let Some(n) = disk_number_of_volume(&vol) {
-                if !out.contains(&n) {
-                    out.push(n);
+            if let Some(nums) = volume_disk_numbers(&vol) {
+                for n in nums {
+                    if !out.contains(&n) {
+                        out.push(n);
+                    }
                 }
             }
         }
@@ -208,6 +216,10 @@ fn system_disk_numbers() -> Vec<u32> {
 }
 
 fn disk_number_of_volume(vol: &str) -> Option<u32> {
+    volume_disk_numbers(vol).and_then(|n| n.into_iter().next())
+}
+
+fn volume_disk_numbers(vol: &str) -> Option<Vec<u32>> {
     let file = OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
@@ -237,7 +249,8 @@ fn disk_number_of_volume(vol: &str) -> Option<u32> {
     if ok == 0 || extents.number_of_disk_extents == 0 {
         None
     } else {
-        Some(extents.extents[0].disk_number)
+        let n = (extents.number_of_disk_extents as usize).min(8);
+        Some(extents.extents[..n].iter().map(|e| e.disk_number).collect())
     }
 }
 
