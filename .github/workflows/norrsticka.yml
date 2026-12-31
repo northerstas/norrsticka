@@ -108,24 +108,31 @@ jobs:
           Write-Host "VHD disk $num"
           if ($num -eq 0) { throw "refusing disk 0" }
           $disk = Get-Disk -Number $num
-          Write-Host "VHD bus $($disk.BusType) size $($disk.Size)"
-          Set-Disk -Number $num -IsOffline $false
-          Set-Disk -Number $num -IsReadOnly $false
+          Write-Host "VHD bus $($disk.BusType) size $($disk.Size) offline=$($disk.IsOffline) readonly=$($disk.IsReadOnly) status=$($disk.OperationalStatus)"
+          @"
+          select disk $num
+          attributes disk clear readonly
+          online disk
+          "@ | diskpart | Out-Host
+          $disk = Get-Disk -Number $num
+          Write-Host "VHD after online offline=$($disk.IsOffline) readonly=$($disk.IsReadOnly) status=$($disk.OperationalStatus)"
+          Get-Partition -DiskNumber $num -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-Host
           $drive = "\\.\PhysicalDrive$num"
           $refuse0 = Start-Process -FilePath $exe -ArgumentList @("install","\\.\PhysicalDrive0","--yes","--allow-virtual","--lang","en") -Wait -PassThru -NoNewWindow
           if ($refuse0.ExitCode -eq 0) { throw "PhysicalDrive0 was accepted" }
           $refuseVhd = Start-Process -FilePath $exe -ArgumentList @("install",$drive,"--yes","--allow-virtual","--lang","en") -Wait -PassThru -NoNewWindow
           if ($refuseVhd.ExitCode -eq 0) { throw "shipped Norrsticka.exe accepted a non-USB disk" }
-          $p = Start-Process -FilePath $testExe -ArgumentList @("install",$drive) -Wait -PassThru -NoNewWindow
-          if ($p.ExitCode -ne 0) { throw "backend install failed $($p.ExitCode)" }
+          $env:NORR_DIAG = "1"
+          & $testExe install $drive
+          if ($LASTEXITCODE -ne 0) { throw "backend install failed $LASTEXITCODE" }
           Update-Disk -Number $num
           $part = Get-Partition -DiskNumber $num -PartitionNumber 1
           if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
           $letter = (Get-Partition -DiskNumber $num -PartitionNumber 1).DriveLetter
           if (-not $letter) { throw "P1 has no drive letter" }
           Set-Content -Path "${letter}:\norr-marker.txt" -Value "keep-me" -Encoding ascii
-          $u = Start-Process -FilePath $testExe -ArgumentList @("update",$drive) -Wait -PassThru -NoNewWindow
-          if ($u.ExitCode -ne 0) { throw "backend update failed $($u.ExitCode)" }
+          & $testExe update $drive
+          if ($LASTEXITCODE -ne 0) { throw "backend update failed $LASTEXITCODE" }
           if (-not (Test-Path "${letter}:\norr-marker.txt")) { throw "backend update erased P1 marker" }
           $probe = [System.IO.File]::Open("\\.\PhysicalDrive$num", [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
           try {

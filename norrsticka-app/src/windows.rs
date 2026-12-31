@@ -276,9 +276,18 @@ pub fn prepare_write(id: &Identity) -> Result<Vec<std::fs::File>, InstallError> 
             .write(true)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
             .open(&vol)
-            .map_err(|_| InstallError::Busy)?;
-        ioctl_none(&file, FSCTL_LOCK_VOLUME).map_err(|_| InstallError::Busy)?;
-        ioctl_none(&file, FSCTL_DISMOUNT_VOLUME).map_err(|_| InstallError::Busy)?;
+            .map_err(|e| {
+                diag(&format!("open volume {vol}"), &e);
+                InstallError::Busy
+            })?;
+        ioctl_none(&file, FSCTL_LOCK_VOLUME).map_err(|e| {
+            diag(&format!("FSCTL_LOCK_VOLUME {vol}"), &e);
+            InstallError::Busy
+        })?;
+        ioctl_none(&file, FSCTL_DISMOUNT_VOLUME).map_err(|e| {
+            diag(&format!("FSCTL_DISMOUNT_VOLUME {vol}"), &e);
+            InstallError::Busy
+        })?;
         locked.push(file);
     }
     Ok(locked)
@@ -294,6 +303,15 @@ pub fn reread_partition_table(path: &Path) {
         return;
     };
     let _ = ioctl_none(&file, 0x0007_0140);
+}
+
+fn diag(call: &str, err: &std::io::Error) {
+    if std::env::var_os("NORR_DIAG").is_some() {
+        eprintln!(
+            "diag {call} failed: win32={} {err}",
+            err.raw_os_error().unwrap_or(-1)
+        );
+    }
 }
 
 fn ioctl_none(file: &std::fs::File, code: u32) -> std::io::Result<()> {

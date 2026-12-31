@@ -47,7 +47,16 @@ impl Image {
 
     pub fn write_at(&mut self, offset: u64, buf: &[u8]) -> Result<()> {
         self.file.seek(SeekFrom::Start(offset))?;
-        self.file.write_all(buf)?;
+        if let Err(e) = self.file.write_all(buf) {
+            if std::env::var_os("NORR_DIAG").is_some() {
+                eprintln!(
+                    "diag WriteFile offset={offset} length={} failed: win32={} {e}",
+                    buf.len(),
+                    e.raw_os_error().unwrap_or(-1)
+                );
+            }
+            return Err(e.into());
+        }
         Ok(())
     }
 
@@ -69,7 +78,19 @@ fn open_target(path: &Path, write: bool) -> Result<File> {
             opts.share_mode(0x1 | 0x2);
         }
     }
-    Ok(opts.open(path)?)
+    match opts.open(path) {
+        Ok(file) => Ok(file),
+        Err(e) => {
+            if std::env::var_os("NORR_DIAG").is_some() {
+                eprintln!(
+                    "diag open {} write={write} failed: win32={} {e}",
+                    path.display(),
+                    e.raw_os_error().unwrap_or(-1)
+                );
+            }
+            Err(e.into())
+        }
+    }
 }
 
 fn target_size(file: &File, path: &Path) -> Result<u64> {
@@ -158,7 +179,14 @@ fn block_size(file: &File, path: &Path) -> Result<u64> {
         )
     };
     if ok == 0 {
-        return Err(Error::from(std::io::Error::last_os_error()));
+        let e = std::io::Error::last_os_error();
+        if std::env::var_os("NORR_DIAG").is_some() {
+            eprintln!(
+                "diag IOCTL_DISK_GET_LENGTH_INFO failed: win32={} {e}",
+                e.raw_os_error().unwrap_or(-1)
+            );
+        }
+        return Err(Error::from(e));
     }
     if info.length < 0 {
         return Err(Error::msg("device length is invalid"));

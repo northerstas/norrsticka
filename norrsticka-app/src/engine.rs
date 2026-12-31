@@ -101,6 +101,9 @@ pub fn write_target(
             Ok(())
         }
         Err(e) => {
+            if std::env::var_os("NORR_DIAG").is_some() {
+                eprintln!("diag install_target: {e}");
+            }
             let wrote = matches!(
                 progress.lock().unwrap().clone(),
                 Progress::Running { wrote: true, .. }
