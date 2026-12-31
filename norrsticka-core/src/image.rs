@@ -62,8 +62,23 @@ impl Image {
         &self.file
     }
 
-    pub fn raw_sector(&self) -> Option<u32> {
-        self.raw_sector
+    pub fn seek_read(&mut self, offset: u64) -> Result<()> {
+        use std::io::{Seek, SeekFrom};
+        self.file.seek(SeekFrom::Start(offset))?;
+        Ok(())
+    }
+
+    pub fn read_next(&mut self, buf: &mut [u8]) -> Result<()> {
+        use std::io::Read;
+        if self.raw_sector.is_some() {
+            let offset = {
+                use std::io::{Seek, SeekFrom};
+                self.file.seek(SeekFrom::Current(0))?
+            };
+            return self.read_at(offset, buf);
+        }
+        self.file.read_exact(buf)?;
+        Ok(())
     }
 
     pub fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<()> {
