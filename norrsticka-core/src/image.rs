@@ -112,13 +112,16 @@ fn open_target(path: &Path, write: bool) -> Result<File> {
 }
 
 fn target_size(file: &File, path: &Path) -> Result<u64> {
-    let meta = match file.metadata() {
-        Ok(meta) => meta,
-        Err(e) => {
-            diag_io("GetFileInformationByHandle/metadata", 0, 0, &e);
-            return Err(e.into());
+    // GetFileInformationByHandle is not valid on a raw PhysicalDrive handle.
+    // Real USB disks use the same path form, so size comes from the length IOCTL.
+    #[cfg(windows)]
+    {
+        let lower = path.to_string_lossy().to_ascii_lowercase();
+        if lower.starts_with("\\\\.\\physicaldrive") {
+            return block_size(file, path);
         }
-    };
+    }
+    let meta = file.metadata()?;
     if meta.is_file() {
         return Ok(meta.len());
     }
