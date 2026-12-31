@@ -415,6 +415,163 @@ fn windows_bus_and_serial(path: &Path) -> Result<(u32, String)> {
     Ok((bus, serial))
 }
 
+/// Re-check the handle that will be written. Size, device number, bus, model, and serial must still match.
+#[cfg(windows)]
+pub fn verify_windows_write_handle(
+    img: &crate::image::Image,
+    path: &Path,
+    req: &crate::install::InstallRequest<'_>,
+) -> Result<()> {
+    if path.is_file() {
+        return Ok(());
+    }
+    let Some(number) = windows_drive_number(path) else {
+        return Err(Error::msg("refusing a path that is not a physical drive"));
+    };
+    let file = img.file();
+    let (device_type, device_number, partition) = storage_device_number(file)?;
+    if device_type != 7 || device_number != number || partition != u32::MAX {
+        return Err(Error::msg("refusing write: the open disk handle is not the selected disk"));
+    }
+    let size = disk_length_handle(file)?;
+    let (bus, model, serial) = storage_ids_handle(file)?;
+    if let Some(expected) = req.expected_size {
+        if size != expected {
+            return Err(Error::msg("refusing write: the disk size changed"));
+        }
+    }
+    if let Some(expected) = req.expected_model.as_deref() {
+        if model != expected {
+            return Err(Error::msg("refusing write: the disk model changed"));
+        }
+    }
+    if let Some(expected) = req.expected_serial.as_deref() {
+        if serial != expected {
+            return Err(Error::msg("refusing write: the disk serial changed"));
+        }
+    }
+    if bus != 7 {
+        #[cfg(feature = "vhd-test")]
+        if req.allow_virtual && (bus == 14 || bus == 15) && number != 0 {
+            return Ok(());
+        }
+        return Err(Error::msg("refusing a disk that is not USB"));
+    }
+    let _ = img.size;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn storage_device_number(file: &std::fs::File) -> Result<(u32, u32, u32)> {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    struct StorageDeviceNumber {
+        device_type: u32,
+        device_number: u32,
+        partition_number: u32,
+    }
+    let mut info = StorageDeviceNumber {
+        device_type: 0,
+        device_number: 0,
+        partition_number: 0,
+    };
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            0x002D_1080,
+            std::ptr::null(),
+            0,
+            &mut info as *mut _ as *mut _,
+            std::mem::size_of::<StorageDeviceNumber>() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(Error::msg("could not read the disk device number"));
+    }
+    Ok((info.device_type, info.device_number, info.partition_number))
+}
+
+#[cfg(windows)]
+fn disk_length_handle(file: &std::fs::File) -> Result<u64> {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    struct GetLengthInformation {
+        length: i64,
+    }
+    let mut info = GetLengthInformation { length: 0 };
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            0x0007_405C,
+            std::ptr::null(),
+            0,
+            &mut info as *mut _ as *mut _,
+            std::mem::size_of::<GetLengthInformation>() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || info.length < 0 {
+        return Err(Error::msg("could not read the disk size"));
+    }
+    Ok(info.length as u64)
+}
+
+#[cfg(windows)]
+fn storage_ids_handle(file: &std::fs::File) -> Result<(u32, String, String)> {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    struct StoragePropertyQuery {
+        property_id: u32,
+        query_type: u32,
+        additional: [u8; 1],
+    }
+    let query = StoragePropertyQuery {
+        property_id: 0,
+        query_type: 0,
+        additional: [0],
+    };
+    let mut buf = vec![0u8; 1024];
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            0x002D_1400,
+            &query as *const _ as *const _,
+            std::mem::size_of::<StoragePropertyQuery>() as u32,
+            buf.as_mut_ptr() as *mut _,
+            buf.len() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || returned < 32 {
+        return Err(Error::msg("could not read the disk identity"));
+    }
+    let bus = u32::from_le_bytes(buf[28..32].try_into().unwrap());
+    let model = descriptor_string(&buf, 16);
+    let serial = descriptor_string(&buf, 24);
+    Ok((bus, model, serial))
+}
+
+#[cfg(windows)]
+fn descriptor_string(buf: &[u8], offset_at: usize) -> String {
+    if buf.len() < offset_at + 4 {
+        return String::new();
+    }
+    let off = u32::from_le_bytes(buf[offset_at..offset_at + 4].try_into().unwrap()) as usize;
+    if off == 0 || off >= buf.len() {
+        return String::new();
+    }
+    let slice = &buf[off..];
+    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+    String::from_utf8_lossy(&slice[..end]).trim().to_string()
+}
+
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;

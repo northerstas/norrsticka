@@ -88,6 +88,9 @@ pub fn write_target(
         payload_xz: payload_path.as_path(),
         mode: core_mode,
         allow_virtual,
+        expected_size: Some(again.size),
+        expected_model: Some(again.model.clone()),
+        expected_serial: Some(again.serial.clone()),
     };
     match install_target(req, &mut sink) {
         Ok(_) => {

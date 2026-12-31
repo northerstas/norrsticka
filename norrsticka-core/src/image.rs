@@ -39,6 +39,10 @@ impl Image {
         self.size / crate::SECTOR
     }
 
+    pub fn file(&self) -> &File {
+        &self.file
+    }
+
     pub fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<()> {
         if let Err(e) = self.file.seek(SeekFrom::Start(offset)) {
             diag_io("seek", offset, 0, &e);

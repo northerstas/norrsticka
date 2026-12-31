@@ -89,6 +89,9 @@ fn cmd_install(args: &[String]) -> i32 {
         } else {
             InstallMode::Auto
         },
+        expected_size: None,
+        expected_model: None,
+        expected_serial: None,
     };
     match install(req, &mut Print) {
         Ok(r) => {

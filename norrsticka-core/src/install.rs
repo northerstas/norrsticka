@@ -25,6 +25,10 @@ pub struct InstallRequest<'a> {
     pub mode: InstallMode,
     /// Loop devices are refused unless this test-only flag is set.
     pub allow_virtual: bool,
+    /// When set, the opened Windows disk handle must still match this identity.
+    pub expected_size: Option<u64>,
+    pub expected_model: Option<String>,
+    pub expected_serial: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -45,6 +49,8 @@ pub fn install(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Resu
 pub fn install_target(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Result<InstallResult> {
     crate::device_guard::allow_block_target(req.image, req.allow_virtual)?;
     let mut img = Image::open_rw_target(req.image)?;
+    #[cfg(windows)]
+    crate::device_guard::verify_windows_write_handle(&img, req.image, &req)?;
     install_image(req, &mut img, progress)
 }
 

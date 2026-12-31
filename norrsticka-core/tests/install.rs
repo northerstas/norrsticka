@@ -263,7 +263,10 @@ fn fresh_install_4g_fsck_and_layout() {
         payload_xz: &payload(),
         allow_virtual: false,
         mode: InstallMode::Fresh,
-    };
+        expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+};
     let r = install(req, &mut ()).expect("install");
     assert!(!r.updated);
     assert_eq!(r.layout.p1_start, 2048);
@@ -290,7 +293,10 @@ fn update_keeps_p1_file_mbr_uuid() {
             payload_xz: &payload(),
             allow_virtual: false,
             mode: InstallMode::Fresh,
-        },
+            expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+},
         &mut (),
     )
     .unwrap();
@@ -314,7 +320,10 @@ fn update_keeps_p1_file_mbr_uuid() {
             payload_xz: &payload(),
             allow_virtual: false,
             mode: InstallMode::Auto,
-        },
+            expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+},
         &mut (),
     )
     .unwrap();
@@ -343,7 +352,10 @@ fn explicit_fresh_rewrites() {
             payload_xz: &payload(),
             allow_virtual: false,
             mode: InstallMode::Fresh,
-        },
+            expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+},
         &mut (),
     )
     .unwrap();
@@ -354,7 +366,10 @@ fn explicit_fresh_rewrites() {
             payload_xz: &payload(),
             allow_virtual: false,
             mode: InstallMode::Fresh,
-        },
+            expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+},
         &mut (),
     )
     .unwrap();
@@ -373,7 +388,10 @@ fn refuse_bad_payload() {
             payload_xz: &bad,
             allow_virtual: false,
             mode: InstallMode::Fresh,
-        },
+            expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+},
         &mut (),
     )
     .unwrap_err();
@@ -390,7 +408,10 @@ fn reserved_space_layout_is_detected() {
             payload_xz: &payload(),
             allow_virtual: false,
             mode: InstallMode::Fresh,
-        },
+            expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+},
         &mut (),
     )
     .unwrap();
@@ -426,7 +447,10 @@ fn reserved_space_layout_is_detected() {
             payload_xz: &payload(),
             allow_virtual: false,
             mode: InstallMode::Auto,
-        },
+            expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+},
         &mut (),
     )
     .unwrap();
@@ -450,7 +474,10 @@ fn install_target_refuses_internal_disk() {
             payload_xz: Path::new("/tmp/does-not-matter.xz"),
             allow_virtual: true,
             mode: InstallMode::Fresh,
-        },
+            expected_size: None,
+    expected_model: None,
+    expected_serial: None,
+},
         &mut (),
     )
     .unwrap_err();
