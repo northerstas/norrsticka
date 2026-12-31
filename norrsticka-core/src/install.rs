@@ -193,35 +193,115 @@ fn hash_range(
     pct_to: u8,
 ) -> Result<String> {
     use sha2::{Digest, Sha256};
+    use std::io::{Read, Seek, SeekFrom};
+    use std::sync::mpsc;
     let stage = if pct_from < 40 {
         Stage::Prepare
     } else {
         Stage::WriteMbr
     };
     // Read every P1 byte and keep SHA-256 of that content. A failed read, or a
-    // hash that differs after the write, refuses the update.
+    // hash that differs after the write, refuses the update. The next chunk is
+    // read while the current chunk is hashed. No byte is skipped.
+    const CHUNK: usize = 8 * 1024 * 1024;
+    let sector = img.raw_sector().unwrap_or(1) as usize;
+    let mut reader = img.file().try_clone()?;
+    let (free_tx, free_rx) = mpsc::sync_channel::<AlignedChunk>(2);
+    let (full_tx, full_rx) = mpsc::sync_channel::<Result<AlignedChunk>>(2);
+    for _ in 0..2 {
+        free_tx
+            .send(AlignedChunk::new(CHUNK, sector))
+            .map_err(|_| crate::error::Error::msg("P1 read stopped"))?;
+    }
+    let reader_thread = std::thread::spawn(move || {
+        let mut left = len;
+        let mut at = offset;
+        while left > 0 {
+            let n = left.min(CHUNK as u64) as usize;
+            let mut buf = match free_rx.recv() {
+                Ok(buf) => buf,
+                Err(_) => break,
+            };
+            if at % sector as u64 != 0 || n % sector != 0 {
+                let _ = full_tx.send(Err(crate::error::Error::msg("P1 read is not sector aligned")));
+                break;
+            }
+            buf.len = n;
+            let read = reader
+                .seek(SeekFrom::Start(at))
+                .and_then(|_| reader.read_exact(buf.bytes_mut()).map(|_| buf));
+            let failed = read.is_err();
+            if full_tx.send(read.map_err(Into::into)).is_err() || failed {
+                break;
+            }
+            at += n as u64;
+            left -= n as u64;
+        }
+    });
     let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 8 * 1024 * 1024];
-    let mut left = len;
     let mut done = 0u64;
     let mut last_pct = pct_from;
-    img.seek_read(offset)?;
-    while left > 0 {
-        let n = left.min(buf.len() as u64) as usize;
-        img.read_next(&mut buf[..n])?;
-        hasher.update(&buf[..n]);
-        left -= n as u64;
-        done += n as u64;
-        if len > 0 {
-            let span = (pct_to - pct_from) as u64;
-            let pct = (pct_from + ((done * span) / len) as u8).min(pct_to);
-            if pct != last_pct {
-                report(progress, stage, pct);
-                last_pct = pct;
+    let mut result = Ok(());
+    while done < len {
+        match full_rx.recv() {
+            Ok(Ok(buf)) => {
+                hasher.update(buf.bytes());
+                done += buf.len as u64;
+                if len > 0 {
+                    let span = (pct_to - pct_from) as u64;
+                    let pct = (pct_from + ((done * span) / len) as u8).min(pct_to);
+                    if pct != last_pct {
+                        report(progress, stage, pct);
+                        last_pct = pct;
+                    }
+                }
+                let _ = free_tx.send(buf);
+            }
+            Ok(Err(e)) => {
+                result = Err(e);
+                break;
+            }
+            Err(_) => {
+                result = Err(crate::error::Error::msg("P1 read stopped"));
+                break;
             }
         }
     }
+    drop(free_tx);
+    drop(full_rx);
+    let _ = reader_thread.join();
+    result?;
     Ok(crate::p2::hex(&hasher.finalize()))
+}
+
+struct AlignedChunk {
+    storage: Vec<u8>,
+    start: usize,
+    len: usize,
+}
+
+impl AlignedChunk {
+    fn new(len: usize, align: usize) -> Self {
+        let align = align.max(1);
+        let storage = vec![0u8; len + align];
+        let addr = storage.as_ptr() as usize;
+        let start = (align - (addr % align)) % align;
+        Self {
+            storage,
+            start,
+            len,
+        }
+    }
+
+    fn bytes(&self) -> &[u8] {
+        &self.storage[self.start..self.start + self.len]
+    }
+
+    fn bytes_mut(&mut self) -> &mut [u8] {
+        let start = self.start;
+        let len = self.len;
+        &mut self.storage[start..start + len]
+    }
 }
 
 fn fresh_install(
