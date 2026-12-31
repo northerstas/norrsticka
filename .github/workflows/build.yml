@@ -551,23 +551,6 @@ jobs:
           )
           cat "$dest/SHA256SUMS"
 
-      - name: Time Norrdisk on a loop device
-        shell: bash
-        run: |
-          set -euo pipefail
-          apt-get install -y --no-install-recommends util-linux gdisk xz-utils mount
-          work="${RUNNER_TEMP}/norrdisk-time"
-          mkdir -p "$work"
-          tar -xJf "${RUNNER_TEMP}/norrdisk-pack/Norrdisk.tar.xz" -C "$work"
-          root=$(find "$work" -name Norrdisk.sh -printf '%h\n' | head -1)
-          img="${RUNNER_TEMP}/norrdisk-4g.img"
-          truncate -s 4G "$img"
-          loop=$(losetup -f --show "$img")
-          start=$(date +%s%3N)
-          bash "$root/Norrdisk.sh" -i "$loop" -y --lang en
-          echo "timing Norrdisk linux loop fresh $(( $(date +%s%3N) - start )) ms"
-          losetup -d "$loop"
-
       - name: Upload Norrdisk.tar.xz
         uses: actions/upload-artifact@v4
         with:
@@ -576,6 +559,33 @@ jobs:
             dist/linux/Norrdisk.tar.xz
             dist/linux/SHA256SUMS
           if-no-files-found: error
+
+  norrdisk-linux-time:
+    name: Norrdisk loop time
+    needs: [linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download Norrdisk.tar.xz
+        uses: actions/download-artifact@v4
+        with:
+          name: Norrdisk-linux
+          path: dist
+      - name: Time install on a loop device
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gdisk xz-utils
+          work="${RUNNER_TEMP}/norrdisk-time"
+          mkdir -p "$work"
+          tar -xJf dist/Norrdisk.tar.xz -C "$work"
+          root=$(find "$work" -name Norrdisk.sh -printf '%h\n' | head -1)
+          img="${RUNNER_TEMP}/norrdisk-4g.img"
+          truncate -s 4G "$img"
+          loop=$(sudo losetup -f --show "$img")
+          start=$(date +%s%3N)
+          sudo bash "$root/Norrdisk.sh" -i "$loop" -y --lang en
+          echo "timing Norrdisk linux loop fresh $(( $(date +%s%3N) - start )) ms"
+          sudo losetup -d "$loop"
 
   checksums:
     name: SHA256SUMS
