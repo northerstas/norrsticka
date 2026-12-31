@@ -372,21 +372,10 @@ pub fn hide_norrefi(path: &Path) {
     let Some(p2_offset) = p2_offset_bytes(path) else {
         return;
     };
-    for _ in 0..20 {
-        let mut p2_seen = false;
-        for vol in volumes_on_disk(number) {
-            let Some((_, start)) = volume_extent(&vol) else {
-                continue;
-            };
-            if start != p2_offset {
-                continue;
-            }
-            p2_seen = true;
-        }
-        if !p2_seen {
-            std::thread::sleep(std::time::Duration::from_millis(150));
-            continue;
-        }
+    // A letterless NORREFI volume may never appear. Do not wait seconds for it.
+    // If Windows assigns a letter, remove it. A short retry covers a late mount.
+    for attempt in 0..4 {
+        let mut removed = false;
         for letter in b'A'..=b'Z' {
             let vol = format!("\\\\.\\{}:", letter as char);
             let Some((disk, start)) = volume_extent(&vol) else {
@@ -399,8 +388,12 @@ pub fn hide_norrefi(path: &Path) {
             delete_mount_point(&mount);
             remember_no_letter(letter as char);
             crate::logfile::write(&format!("removed NORREFI drive letter {mount}"));
+            removed = true;
         }
-        return;
+        if removed || attempt == 3 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 

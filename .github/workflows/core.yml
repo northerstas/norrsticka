@@ -23,7 +23,7 @@ jobs:
       - name: Install fsck.exfat and mtools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends exfatprogs xz-utils gdisk
+          sudo apt-get install -y --no-install-recommends exfatprogs xz-utils gdisk build-essential patch
 
       - name: Extract pinned P2 payload
         run: |
@@ -85,6 +85,26 @@ jobs:
           r = subprocess.run(["fsck.exfat", "-n", p1])
           sys.exit(r.returncode)
           PY
+
+      - name: Time Norrdisk on a loop device
+        run: |
+          set -euo pipefail
+          mkfs_build="${RUNNER_TEMP}/mkfs-build"
+          bash recipes/norrdisk-linux/build_mkfs_exfat.sh \
+            "$mkfs_build" \
+            upstream/exfatprogs-1.2.9.tar.xz \
+            upstream/exfatprogs_1.2.9-1+deb13u1.debian.tar.xz \
+            upstream/musl-1.2.6.tar.gz
+          mkdir -p norrdisk_linux/tool norrdisk_linux/payload
+          cp "$mkfs_build/mkfs.exfat" norrdisk_linux/tool/mkfs.exfat
+          cp payload/norr.disk.img.xz norrdisk_linux/payload/norr.disk.img.xz
+          img="${RUNNER_TEMP}/norrdisk-4g.img"
+          truncate -s 4G "$img"
+          loop=$(sudo losetup -f --show "$img")
+          start=$(date +%s%3N)
+          sudo norrdisk_linux/Norrdisk.sh -i "$loop" -y --lang en
+          echo "timing Norrdisk linux loop fresh $(( $(date +%s%3N) - start )) ms"
+          sudo losetup -d "$loop"
 
       - name: fsck core output at both cluster sizes
         working-directory: norrsticka-core

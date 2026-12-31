@@ -30,6 +30,12 @@ impl Image {
             return Err(Error::msg("image is too small"));
         }
         let raw_sector = raw_sector_size(&file, path)?;
+        // A SetLength image on NTFS is sparse. The first write past the valid
+        // data length would otherwise zero-fill every byte up to that offset.
+        #[cfg(windows)]
+        if raw_sector.is_none() {
+            mark_sparse(&file);
+        }
         Ok(Self {
             file,
             size,
@@ -139,6 +145,32 @@ fn raw_sector_size(file: &File, path: &Path) -> Result<Option<u32>> {
     }
     let _ = (file, path);
     Ok(None)
+}
+
+#[cfg(windows)]
+fn mark_sparse(file: &File) {
+    use std::os::windows::io::AsRawHandle;
+    const FSCTL_SET_SPARSE: u32 = 0x0009_00C4;
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            FSCTL_SET_SPARSE,
+            std::ptr::null(),
+            0,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 && std::env::var_os("NORR_DIAG").is_some() {
+        let e = std::io::Error::last_os_error();
+        eprintln!(
+            "diag FSCTL_SET_SPARSE failed: win32={} {e}",
+            e.raw_os_error().unwrap_or(-1)
+        );
+    }
 }
 
 fn diag_io(call: &str, offset: u64, length: usize, err: &std::io::Error) {
