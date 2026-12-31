@@ -192,24 +192,24 @@ fn hash_range(
     pct_from: u8,
     pct_to: u8,
 ) -> Result<String> {
+    use sha2::{Digest, Sha256};
     let stage = if pct_from < 40 {
         Stage::Prepare
     } else {
         Stage::WriteMbr
     };
-    // Read every P1 byte. A failed read refuses the update. The checksum only
-    // has to notice a change between the read before the write and the read after.
+    // Read every P1 byte and keep SHA-256 of that content. A failed read, or a
+    // hash that differs after the write, refuses the update.
+    let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 8 * 1024 * 1024];
     let mut left = len;
     let mut done = 0u64;
-    let mut a = 0x9e37_79b9_7f4a_7c15u64;
-    let mut b = 0xc2b2_ae3d_27d4_eb4fu64;
     let mut last_pct = pct_from;
     img.seek_read(offset)?;
     while left > 0 {
         let n = left.min(buf.len() as u64) as usize;
         img.read_next(&mut buf[..n])?;
-        checksum_bytes(&buf[..n], &mut a, &mut b);
+        hasher.update(&buf[..n]);
         left -= n as u64;
         done += n as u64;
         if len > 0 {
@@ -221,24 +221,7 @@ fn hash_range(
             }
         }
     }
-    Ok(format!("{a:016x}{b:016x}"))
-}
-
-fn checksum_bytes(data: &[u8], a: &mut u64, b: &mut u64) {
-    let mut chunks = data.chunks_exact(8);
-    for chunk in &mut chunks {
-        let v = u64::from_le_bytes(chunk.try_into().unwrap());
-        *a = a.rotate_left(7).wrapping_add(v);
-        *b = b.wrapping_add(v ^ *a);
-    }
-    let rest = chunks.remainder();
-    if !rest.is_empty() {
-        let mut tail = [0u8; 8];
-        tail[..rest.len()].copy_from_slice(rest);
-        let v = u64::from_le_bytes(tail);
-        *a = a.rotate_left(7).wrapping_add(v);
-        *b = b.wrapping_add(v ^ *a);
-    }
+    Ok(crate::p2::hex(&hasher.finalize()))
 }
 
 fn fresh_install(
