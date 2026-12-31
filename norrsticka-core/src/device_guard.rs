@@ -430,24 +430,41 @@ pub fn verify_windows_write_handle(
     };
     let file = img.file();
     let (device_type, device_number, partition) = storage_device_number(file)?;
-    if device_type != 7 || device_number != number || partition != u32::MAX {
-        return Err(Error::msg("refusing write: the open disk handle is not the selected disk"));
+    // FILE_DEVICE_DISK is 7. A whole-disk handle reports partition -1; some stacks report 0.
+    // Partition numbers 1 and up are refused. FILE_DEVICE_VIRTUAL_DISK is test-only.
+    let disk_type_ok = device_type == 7
+        || (cfg!(feature = "vhd-test") && req.allow_virtual && device_type == 0x24);
+    let whole_disk = partition == u32::MAX || partition == 0;
+    if !disk_type_ok || device_number != number || !whole_disk {
+        return Err(Error::msg(format!(
+            "refusing write: device number mismatch type={device_type} number={device_number} partition={partition} selected={number}"
+        )));
     }
     let size = disk_length_handle(file)?;
     let (bus, model, serial) = storage_ids_handle(file)?;
+    let model = normalize_id(&model);
+    let serial = normalize_id(&serial);
     if let Some(expected) = req.expected_size {
         if size != expected {
-            return Err(Error::msg("refusing write: the disk size changed"));
+            return Err(Error::msg(format!(
+                "refusing write: size mismatch handle={size} selected={expected}"
+            )));
         }
     }
     if let Some(expected) = req.expected_model.as_deref() {
+        let expected = normalize_id(expected);
         if model != expected {
-            return Err(Error::msg("refusing write: the disk model changed"));
+            return Err(Error::msg(format!(
+                "refusing write: model mismatch handle={model:?} selected={expected:?}"
+            )));
         }
     }
     if let Some(expected) = req.expected_serial.as_deref() {
+        let expected = normalize_id(expected);
         if serial != expected {
-            return Err(Error::msg("refusing write: the disk serial changed"));
+            return Err(Error::msg(format!(
+                "refusing write: serial mismatch handle={serial:?} selected={expected:?}"
+            )));
         }
     }
     if bus != 7 {
@@ -455,10 +472,17 @@ pub fn verify_windows_write_handle(
         if req.allow_virtual && (bus == 14 || bus == 15) && number != 0 {
             return Ok(());
         }
-        return Err(Error::msg("refusing a disk that is not USB"));
+        return Err(Error::msg(format!(
+            "refusing a disk that is not USB: bus type {bus}"
+        )));
     }
     let _ = img.size;
     Ok(())
+}
+
+#[cfg(windows)]
+fn normalize_id(value: &str) -> String {
+    value.trim_matches(|c: char| c == '\0' || c.is_whitespace()).to_string()
 }
 
 #[cfg(windows)]
@@ -488,7 +512,7 @@ fn storage_device_number(file: &std::fs::File) -> Result<(u32, u32, u32)> {
             std::ptr::null_mut(),
         )
     };
-    if ok == 0 {
+    if ok == 0 || returned < 12 {
         return Err(Error::msg("could not read the disk device number"));
     }
     Ok((info.device_type, info.device_number, info.partition_number))

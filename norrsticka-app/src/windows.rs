@@ -187,9 +187,15 @@ fn storage_ids(file: &std::fs::File) -> Option<(String, String, u32)> {
         return None;
     }
     let desc = unsafe { &*(buf.as_ptr() as *const StorageDeviceDescriptor) };
-    let model = cstr_at(&buf, desc.product_id_offset);
-    let serial = cstr_at(&buf, desc.serial_number_offset);
+    let model = normalize_id(&cstr_at(&buf, desc.product_id_offset));
+    let serial = normalize_id(&cstr_at(&buf, desc.serial_number_offset));
     Some((model, serial, desc.bus_type))
+}
+
+fn normalize_id(value: &str) -> String {
+    value
+        .trim_matches(|c: char| c == '\0' || c.is_whitespace())
+        .to_string()
 }
 
 fn cstr_at(buf: &[u8], offset: u32) -> String {
