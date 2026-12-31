@@ -8,6 +8,7 @@ mod device_guard;
 mod error;
 mod exfat;
 mod fat16;
+mod gpt;
 mod image;
 mod layout;
 mod mbr;

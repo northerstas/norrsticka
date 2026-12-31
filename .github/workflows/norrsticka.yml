@@ -126,6 +126,17 @@ jobs:
           & $testExe install $drive
           if ($LASTEXITCODE -ne 0) { throw "backend install failed $LASTEXITCODE" }
           Update-Disk -Number $num
+          Start-Sleep -Seconds 2
+          Write-Host "Get-Partition after MBR install"
+          Get-Partition -DiskNumber $num | Format-Table -AutoSize PartitionNumber, DriveLetter, Type, Size, GptType, MbrType, IsHidden, NoDefaultDriveLetter | Out-Host
+          Write-Host "Get-Volume after MBR install"
+          Get-Volume | Where-Object { $_.DriveLetter } | Format-Table -AutoSize DriveLetter, FileSystemLabel, FileSystem, DriveType | Out-Host
+          $p2 = Get-Partition -DiskNumber $num -PartitionNumber 2 -ErrorAction SilentlyContinue
+          if ($p2) {
+            Write-Host "P2 drive letter after MBR install: [$($p2.DriveLetter)] type=$($p2.MbrType) hidden=$($p2.IsHidden)"
+          } else {
+            Write-Host "P2 partition not listed after MBR install"
+          }
           $part = Get-Partition -DiskNumber $num -PartitionNumber 1
           if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
           $letter = (Get-Partition -DiskNumber $num -PartitionNumber 1).DriveLetter
@@ -134,6 +145,10 @@ jobs:
           & $testExe update $drive
           if ($LASTEXITCODE -ne 0) { throw "backend update failed $LASTEXITCODE" }
           if (-not (Test-Path "${letter}:\norr-marker.txt")) { throw "backend update erased P1 marker" }
+          Write-Host "Get-Partition after MBR update"
+          Get-Partition -DiskNumber $num | Format-Table -AutoSize PartitionNumber, DriveLetter, Type, MbrType, IsHidden, NoDefaultDriveLetter | Out-Host
+          $p2u = Get-Partition -DiskNumber $num -PartitionNumber 2 -ErrorAction SilentlyContinue
+          if ($p2u) { Write-Host "P2 drive letter after MBR update: [$($p2u.DriveLetter)]" }
           $probe = [System.IO.File]::Open("\\.\PhysicalDrive$num", [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
           try {
             $mbr = New-Object byte[] 512
@@ -142,6 +157,53 @@ jobs:
           if ($mbr[510] -ne 0x55 -or $mbr[511] -ne 0xAA) { throw "backend image has no MBR signature" }
           @"
           select vdisk file="$vhd"
+          detach vdisk
+          "@ | diskpart | Out-Host
+
+          $vhdGpt = Join-Path $work "backend-gpt.vhd"
+          @"
+          create vdisk file="$vhdGpt" maximum=4096 type=expandable
+          attach vdisk
+          "@ | diskpart | Out-Host
+          Start-Sleep -Seconds 2
+          $imgGpt = Get-DiskImage -ImagePath $vhdGpt
+          $numGpt = $imgGpt.Number
+          if ($numGpt -eq 0) { throw "refusing disk 0" }
+          @"
+          select disk $numGpt
+          attributes disk clear readonly
+          online disk
+          "@ | diskpart | Out-Host
+          $driveGpt = "\\.\PhysicalDrive$numGpt"
+          & $testExe install $driveGpt --gpt
+          if ($LASTEXITCODE -ne 0) { throw "backend GPT install failed $LASTEXITCODE" }
+          Update-Disk -Number $numGpt
+          Start-Sleep -Seconds 2
+          Write-Host "Get-Partition after GPT install"
+          Get-Partition -DiskNumber $numGpt | Format-Table -AutoSize PartitionNumber, DriveLetter, Type, Size, GptType, IsHidden, NoDefaultDriveLetter | Out-Host
+          Write-Host "Get-Volume after GPT install"
+          Get-Partition -DiskNumber $numGpt | ForEach-Object {
+            $vol = $_ | Get-Volume -ErrorAction SilentlyContinue
+            Write-Host ("GPT part {0} letter=[{1}] label=[{2}] fs={3}" -f $_.PartitionNumber, $_.DriveLetter, $vol.FileSystemLabel, $vol.FileSystem)
+          }
+          $p2g = Get-Partition -DiskNumber $numGpt -PartitionNumber 2 -ErrorAction SilentlyContinue
+          if ($p2g) {
+            Write-Host "P2 drive letter after GPT install: [$($p2g.DriveLetter)] hidden=$($p2g.IsHidden) noDefault=$($p2g.NoDefaultDriveLetter)"
+          } else {
+            Write-Host "P2 partition not listed after GPT install"
+          }
+          $partG = Get-Partition -DiskNumber $numGpt -PartitionNumber 1
+          if (-not $partG.DriveLetter) { $partG | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
+          $letterG = (Get-Partition -DiskNumber $numGpt -PartitionNumber 1).DriveLetter
+          if (-not $letterG) { throw "GPT P1 has no drive letter" }
+          Set-Content -Path "${letterG}:\norr-marker.txt" -Value "keep-me" -Encoding ascii
+          & $testExe update $driveGpt
+          if ($LASTEXITCODE -ne 0) { throw "backend GPT update failed $LASTEXITCODE" }
+          if (-not (Test-Path "${letterG}:\norr-marker.txt")) { throw "GPT update erased P1 marker" }
+          Write-Host "Get-Partition after GPT update"
+          Get-Partition -DiskNumber $numGpt | Format-Table -AutoSize PartitionNumber, DriveLetter, Type, IsHidden, NoDefaultDriveLetter | Out-Host
+          @"
+          select vdisk file="$vhdGpt"
           detach vdisk
           "@ | diskpart | Out-Host
 

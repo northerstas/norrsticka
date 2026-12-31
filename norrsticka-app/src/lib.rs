@@ -4,6 +4,14 @@ pub fn version() -> &'static str {
     env!("NORR_VERSION")
 }
 
+pub fn display_version() -> &'static str {
+    env!("NORR_DISPLAY_VERSION")
+}
+
+pub fn commit() -> &'static str {
+    env!("NORR_COMMIT")
+}
+
 pub mod backend;
 pub mod cli;
 pub mod engine;

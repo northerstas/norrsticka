@@ -14,6 +14,22 @@ fn main() {
 
     let version = env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
     println!("cargo:rustc-env=NORR_VERSION={version}");
+    let display = if env::var("NORR_RELEASE").ok().as_deref() == Some("1") {
+        version.clone()
+    } else {
+        format!("{version}-dev")
+    };
+    println!("cargo:rustc-env=NORR_DISPLAY_VERSION={display}");
+    let commit = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".into());
+    println!("cargo:rustc-env=NORR_COMMIT={commit}");
+    println!("cargo:rerun-if-env-changed=NORR_RELEASE");
 
     let config = slint_build::CompilerConfiguration::new().with_style("fluent".into());
     slint_build::compile_with_config("ui/app.slint", config).expect("Slint compile failed");

@@ -29,6 +29,8 @@ pub struct InstallRequest<'a> {
     pub expected_size: Option<u64>,
     pub expected_model: Option<String>,
     pub expected_serial: Option<String>,
+    /// Fresh installs write GPT when this is set. Updates keep the existing table.
+    pub gpt: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -82,8 +84,12 @@ fn install_image(
             previous: Some(previous),
         })
     } else {
-        let layout = fresh_layout(img.size)?;
-        fresh_install(img, &layout, &payload, progress)?;
+        let layout = if req.gpt {
+            crate::layout::fresh_layout_gpt(img.size)?
+        } else {
+            fresh_layout(img.size)?
+        };
+        fresh_install(img, &layout, &payload, progress, req.gpt)?;
         report(progress, Stage::Done, 100);
         Ok(InstallResult {
             updated: false,
@@ -116,16 +122,49 @@ fn update_boot(
         .map_err(|e| Error::msg(format!("P2 update failed, P1 left unchanged: {e}")))?;
 
     report(progress, Stage::WriteMbr, 80);
-    let zero = vec![0u8; 2047 * 512];
-    img.write_at(512, &zero)?;
-    // Keep original MBR and UUID. Do not rewrite P1.
+    if info.gpt {
+        // Keep the GPT headers. Do not rewrite P1.
+        let zero_from = 34 * SECTOR;
+        let zero_len = (2048 * SECTOR).saturating_sub(zero_from);
+        if zero_len > 0 {
+            img.write_at(zero_from, &vec![0u8; zero_len as usize])?;
+        }
+        // Hide NORREFI and restore the UUID bytes GRUB checks. P2 bytes stay as written.
+        crate::gpt::hide_p2(img)?;
+        let mut pmbr = [0u8; 512];
+        img.read_at(0, &mut pmbr)?;
+        pmbr[384..400].copy_from_slice(&uuid);
+        pmbr[440..444].copy_from_slice(&uuid[12..16]);
+        img.write_at(0, &pmbr)?;
+    } else {
+        let zero = vec![0u8; 2047 * 512];
+        img.write_at(512, &zero)?;
+        // Keep type 0xEF. Hidden FAT16 0x16 fails the GRUB partition-entry check.
+        // An update writes 0xEF if an older table used another type. P1 is untouched.
+        if mbr[466] != 0xEF {
+            mbr[466] = 0xEF;
+            img.write_at(0, &mbr)?;
+        }
+    }
+    // Keep UUID. Do not rewrite P1.
     let mut now = [0u8; 512];
     img.read_at(0, &mut now)?;
-    if now != mbr {
-        return Err(Error::msg("MBR changed unexpectedly during update"));
+    if !info.gpt {
+        let mut expect = mbr;
+        expect[466] = 0xEF;
+        if now != expect {
+            return Err(Error::msg("MBR changed unexpectedly during update"));
+        }
+        if now[384..400] != uuid {
+            return Err(Error::msg("UUID changed unexpectedly during update"));
+        }
     }
-    if now[384..400] != uuid {
-        return Err(Error::msg("UUID changed unexpectedly during update"));
+    if info.gpt {
+        let parts = crate::gpt::read_gpt(img)?
+            .ok_or_else(|| Error::msg("GPT changed unexpectedly during update"))?;
+        if parts.disk_guid != uuid {
+            return Err(Error::msg("UUID changed unexpectedly during update"));
+        }
     }
     let p1_after = hash_range(
         img,
@@ -160,6 +199,7 @@ fn fresh_install(
     layout: &Layout,
     payload: &[u8],
     progress: &mut dyn ProgressSink,
+    gpt: bool,
 ) -> Result<()> {
     report(progress, Stage::Prepare, 5);
     report(progress, Stage::FormatP1, 15);
@@ -170,14 +210,29 @@ fn fresh_install(
     report(progress, Stage::WriteP2, 55);
     let mut p2 = payload.to_vec();
     patch_hidden(&mut p2, layout.p2_start);
-    img.write_at(layout.p2_start as u64 * SECTOR, &p2)?;
+    let p2_off = layout.p2_start as u64 * SECTOR;
+    let chunk = 2 * 1024 * 1024;
+    let mut written = 0usize;
+    while written < p2.len() {
+        let n = (p2.len() - written).min(chunk);
+        img.write_at(p2_off + written as u64, &p2[written..written + n])?;
+        written += n;
+        let pct = 55 + ((written as u64 * 30) / p2.len() as u64) as u8;
+        report(progress, Stage::WriteP2, pct.min(84));
+    }
 
     report(progress, Stage::WriteMbr, 85);
     let zero = vec![0u8; 2047 * 512];
     img.write_at(512, &zero)?;
     let uuid = random_uuid()?;
-    let mbr = build_mbr(layout, uuid);
-    img.write_at(0, &mbr)?;
+    if gpt {
+        let p1 = random_uuid()?;
+        let p2 = random_uuid()?;
+        crate::gpt::write_gpt(img, layout, uuid, p1, p2)?;
+    } else {
+        let mbr = build_mbr(layout, uuid);
+        img.write_at(0, &mbr)?;
+    }
     img.flush()?;
     Ok(())
 }

@@ -45,6 +45,34 @@ pub fn fresh_layout(disk_bytes: u64) -> Result<Layout> {
     })
 }
 
+/// GPT keeps P1 at sector 2048 and P2 at 32 MiB.
+/// The backup header and entries need the last 33 sectors. If the MBR layout
+/// already leaves that tail, P2 stays at the MBR position. Otherwise P2 moves
+/// back far enough for the backup table, and the start stays 4K aligned.
+pub fn fresh_layout_gpt(disk_bytes: u64) -> Result<Layout> {
+    let mut layout = fresh_layout(disk_bytes)?;
+    let sectors = layout.disk_sectors;
+    let backup = 33u64;
+    let p2_end = layout.p2_start as u64 + layout.p2_count as u64;
+    if p2_end + backup <= sectors {
+        return Ok(layout);
+    }
+    let last_usable = sectors
+        .checked_sub(1 + backup)
+        .ok_or_else(|| Error::msg("image is too small for GPT"))?;
+    let mut p2_start = last_usable
+        .checked_add(1)
+        .and_then(|end| end.checked_sub(layout.p2_count as u64))
+        .ok_or_else(|| Error::msg("image is too small for GPT"))?;
+    p2_start -= p2_start % 8;
+    if p2_start <= layout.p1_start as u64 + 2048 {
+        return Err(Error::msg("image is too small for GPT"));
+    }
+    layout.p2_start = p2_start as u32;
+    layout.p1_count = layout.p2_start - layout.p1_start;
+    Ok(layout)
+}
+
 pub fn default_cluster_bytes(disk_bytes: u64) -> u32 {
     // Same rule as today's Windows tool: whole-disk GiB, 32 KiB through 32 GiB.
     if disk_bytes / 1024 / 1024 / 1024 <= 32 {

@@ -25,6 +25,7 @@ pub struct StickInfo {
     pub reserved_bytes_after_p2: u64,
     pub uuid: [u8; 16],
     pub label: Option<String>,
+    pub gpt: bool,
 }
 
 pub fn inspect(path: &Path) -> Result<StickInfo> {
@@ -52,18 +53,51 @@ pub fn inspect_image(img: &mut Image) -> Result<StickInfo> {
         reserved_bytes_after_p2: 0,
         uuid: [0; 16],
         label: None,
+        gpt: false,
     };
     if !mbr.valid_sig() {
         return Ok(empty);
     }
-    let p1 = mbr.part(0);
-    let p2 = mbr.part(1);
-    if p1.start != P1_START || p1.typ != 0x07 || p1.count == 0 {
+    let (p1_start, p1_count, p2_start, p2_count, gpt, uuid) = if mbr.part(0).typ == 0xEE {
+        let Some(parts) = crate::gpt::read_gpt(img)? else {
+            return Ok(empty);
+        };
+        (
+            parts.p1_start,
+            parts.p1_count,
+            parts.p2_start,
+            parts.p2_count,
+            true,
+            parts.disk_guid,
+        )
+    } else {
+        let p1 = mbr.part(0);
+        let p2 = mbr.part(1);
+        // 0xEF is what Norrsticka and old Norrdisk write. 0x16 is accepted only
+        // so a stick that was given that type can still be updated back to 0xEF.
+        if p1.typ != 0x07 || (p2.typ != 0xEF && p2.typ != 0x16) {
+            return Ok(empty);
+        }
+        (p1.start, p1.count, p2.start, p2.count, false, mbr.uuid())
+    };
+    if p1_start != P1_START || p1_count == 0 {
         return Ok(empty);
     }
-    if p2.start != p1.start + p1.count || p2.count != P2_SECTORS || p2.typ != 0xEF {
+    if p2_start != p1_start + p1_count || p2_count != P2_SECTORS {
         return Ok(empty);
     }
+    let p1 = crate::mbr::Partition {
+        active: 0,
+        typ: 0x07,
+        start: p1_start,
+        count: p1_count,
+    };
+    let p2 = crate::mbr::Partition {
+        active: 0,
+        typ: 0xEF,
+        start: p2_start,
+        count: p2_count,
+    };
     let p2_end = (p2.start as u64 + p2.count as u64) * SECTOR;
     if p2_end > img.size {
         return Ok(empty);
@@ -92,8 +126,9 @@ pub fn inspect_image(img: &mut Image) -> Result<StickInfo> {
         p2_start: p2.start,
         p2_count: p2.count,
         reserved_bytes_after_p2: img.size.saturating_sub(p2_end),
-        uuid: mbr.uuid(),
+        uuid,
         label,
+        gpt,
     })
 }
 

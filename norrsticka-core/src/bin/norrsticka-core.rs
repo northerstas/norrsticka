@@ -48,6 +48,7 @@ fn cmd_install(args: &[String]) -> i32 {
     let mut image = None;
     let mut payload = None;
     let mut fresh = false;
+    let mut gpt = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -56,6 +57,7 @@ fn cmd_install(args: &[String]) -> i32 {
                 payload = args.get(i).cloned();
             }
             "--fresh" => fresh = true,
+            "--gpt" => gpt = true,
             other if image.is_none() => image = Some(other.to_string()),
             other => {
                 eprintln!("unexpected {other}");
@@ -92,6 +94,7 @@ fn cmd_install(args: &[String]) -> i32 {
         expected_size: None,
         expected_model: None,
         expected_serial: None,
+        gpt,
     };
     match install(req, &mut Print) {
         Ok(r) => {

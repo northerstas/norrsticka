@@ -23,7 +23,7 @@ jobs:
       - name: Install fsck.exfat and mtools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends exfatprogs xz-utils
+          sudo apt-get install -y --no-install-recommends exfatprogs xz-utils gdisk
 
       - name: Extract pinned P2 payload
         run: |
@@ -118,6 +118,31 @@ jobs:
           }
           check_one 4g 4G 32768
           check_one 64g 64G 131072
+
+      - name: GPT layout, sgdisk, and fsck.exfat
+        working-directory: norrsticka-core
+        env:
+          NORR_P2_XZ: ${{ github.workspace }}/payload/norr.disk.img.xz
+        run: |
+          set -euo pipefail
+          img="${RUNNER_TEMP}/core-gpt-4g.img"
+          truncate -s 4G "$img"
+          cargo run --locked --release -- install "$img" --payload "$NORR_P2_XZ" --fresh --gpt
+          sgdisk -v "$img"
+          python3 - "$img" << 'PY'
+          import struct, sys
+          img = sys.argv[1]
+          with open(img, "rb") as f:
+              mbr = f.read(512)
+              assert mbr[450] == 0xEE
+              f.seek(1024 + 128 + 48)
+              attrs = struct.unpack("<Q", f.read(8))[0]
+              assert attrs == (1 << 62) | (1 << 63), hex(attrs)
+              f.seek(1024 + 48)
+              assert struct.unpack("<Q", f.read(8))[0] == 0
+          print("GPT NORREFI hidden bits set")
+          PY
+          cargo run --locked --release -- inspect "$img"
 
   windows:
     name: core-windows

@@ -315,6 +315,129 @@ pub fn prepare_write(id: &Identity) -> Result<Vec<std::fs::File>, InstallError> 
     Ok(locked)
 }
 
+/// Remove a drive letter from NORREFI and record a mount-manager no-letter hint.
+/// MBR type stays 0xEF, because hidden FAT16 0x16 fails the GRUB partition check.
+pub fn hide_norrefi(path: &Path) {
+    let Some(number) = drive_number(path) else {
+        return;
+    };
+    let Some(p2_offset) = p2_offset_bytes(path) else {
+        return;
+    };
+    for _ in 0..20 {
+        let mut found = false;
+        for letter in b'A'..=b'Z' {
+            let vol = format!("\\\\.\\{}:", letter as char);
+            let Some((disk, start)) = volume_extent(&vol) else {
+                continue;
+            };
+            if disk != number || start != p2_offset {
+                continue;
+            }
+            found = true;
+            let mount = format!("{}:\\", letter as char);
+            delete_mount_point(&mount);
+            remember_no_letter(letter as char);
+            crate::logfile::write(&format!("removed NORREFI drive letter {mount}"));
+        }
+        if found {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+}
+
+fn p2_offset_bytes(path: &Path) -> Option<i64> {
+    let info = norrsticka_core::inspect_target(path).ok()?;
+    if !info.valid {
+        return None;
+    }
+    Some(info.p2_start as i64 * 512)
+}
+
+fn volume_extent(vol: &str) -> Option<(u32, i64)> {
+    let file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(vol)
+        .ok()?;
+    let mut extents = VolumeDiskExtents {
+        number_of_disk_extents: 0,
+        extents: [DiskExtent {
+            disk_number: 0,
+            starting_offset: 0,
+            extent_length: 0,
+        }; 8],
+    };
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+            std::ptr::null(),
+            0,
+            &mut extents as *mut _ as *mut _,
+            std::mem::size_of::<VolumeDiskExtents>() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || extents.number_of_disk_extents == 0 {
+        None
+    } else {
+        Some((extents.extents[0].disk_number, extents.extents[0].starting_offset))
+    }
+}
+
+fn delete_mount_point(mount: &str) {
+    let wide: Vec<u16> = mount.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        DeleteVolumeMountPointW(wide.as_ptr());
+    }
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn DeleteVolumeMountPointW(mount: *const u16) -> i32;
+}
+
+/// IOCTL_MOUNTMGR_DELETE_POINTS with `\DosDevices\X:` stores a persistent no-letter hint.
+fn remember_no_letter(letter: char) {
+    let name = format!("\\DosDevices\\{letter}:");
+    let wide: Vec<u16> = name.encode_utf16().collect();
+    let name_bytes = wide.len() * 2;
+    let header = 24usize;
+    let mut buf = vec![0u8; header + name_bytes];
+    buf[0..4].copy_from_slice(&(header as u32).to_le_bytes());
+    buf[4..6].copy_from_slice(&(name_bytes as u16).to_le_bytes());
+    for (i, unit) in wide.iter().enumerate() {
+        let at = header + i * 2;
+        buf[at..at + 2].copy_from_slice(&unit.to_le_bytes());
+    }
+    let Ok(file) = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open("\\\\.\\MountPointManager")
+    else {
+        return;
+    };
+    let mut out = vec![0u8; 1024];
+    let mut returned = 0u32;
+    let _ = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            0x006D_C004,
+            buf.as_ptr() as *const _,
+            buf.len() as u32,
+            out.as_mut_ptr() as *mut _,
+            out.len() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+}
+
 pub fn reread_partition_table(path: &Path) {
     let Ok(file) = OpenOptions::new()
         .read(true)

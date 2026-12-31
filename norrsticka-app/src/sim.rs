@@ -70,17 +70,28 @@ impl SimulatedBackend {
 
     pub fn screenshot_sticks() -> Self {
         Self {
-            sticks: vec![SimStick {
-                device: Device {
-                    id: "sim-generic-64".into(),
-                    name: "SanDisk Extreme (E:) · 250 GB · Norrsticka".into(),
-                    size_label: "250 GB".into(),
+            sticks: vec![
+                SimStick {
+                    device: Device {
+                        id: "sim-generic-64".into(),
+                        name: "SanDisk Extreme (E:) · 250 GB · Norrsticka".into(),
+                        size_label: "250 GB".into(),
+                    },
+                    kind: StickKind::Installed {
+                        version: StickVersion::Semver("1.0.0".into()),
+                    },
+                    fail: None,
                 },
-                kind: StickKind::Installed {
-                    version: StickVersion::Semver("1.0.0".into()),
+                SimStick {
+                    device: Device {
+                        id: "sim-new-32".into(),
+                        name: "SanDisk".into(),
+                        size_label: "250 GB".into(),
+                    },
+                    kind: StickKind::Empty,
+                    fail: None,
                 },
-                fail: None,
-            }],
+            ],
             job: None,
             last: Progress::Idle,
         }
@@ -152,7 +163,7 @@ impl InstallerBackend for SimulatedBackend {
             .unwrap_or(StickKind::None))
     }
 
-    fn start_install(&mut self, id: &str, mode: InstallMode) -> Result<(), InstallError> {
+    fn start_install(&mut self, id: &str, mode: InstallMode, _gpt: bool) -> Result<(), InstallError> {
         let stick = self
             .sticks
             .iter()
@@ -251,7 +262,7 @@ mod tests {
         let devices = backend.list_devices();
         assert!(!devices.is_empty());
         assert!(backend
-            .start_install("sim-generic-64", InstallMode::KeepFiles)
+            .start_install("sim-generic-64", InstallMode::KeepFiles, false)
             .is_ok());
         loop {
             match backend.poll_progress() {
@@ -273,7 +284,7 @@ mod tests {
     fn busy_stick_fails_before_write() {
         let mut backend = SimulatedBackend::new();
         let err = backend
-            .start_install("sim-busy-64", InstallMode::KeepFiles)
+            .start_install("sim-busy-64", InstallMode::KeepFiles, false)
             .unwrap_err();
         assert_eq!(err, InstallError::Busy);
         match backend.poll_progress() {

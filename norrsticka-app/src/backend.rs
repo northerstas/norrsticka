@@ -54,7 +54,11 @@ pub enum Progress {
 pub trait InstallerBackend {
     fn list_devices(&mut self) -> Vec<Device>;
     fn inspect(&mut self, id: &str) -> Result<StickKind, InstallError>;
-    fn start_install(&mut self, id: &str, mode: InstallMode) -> Result<(), InstallError>;
+    fn start_install(&mut self, id: &str, mode: InstallMode, gpt: bool) -> Result<(), InstallError>;
+    fn table_gpt(&mut self, id: &str) -> bool {
+        let _ = id;
+        false
+    }
     fn poll_progress(&mut self) -> Progress;
     fn cancel_work(&mut self);
 }

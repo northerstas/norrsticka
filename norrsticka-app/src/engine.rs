@@ -14,6 +14,10 @@ pub fn inspect_kind(path: &Path) -> Result<crate::backend::StickKind, InstallErr
     }
 }
 
+pub fn inspect_gpt(path: &Path) -> bool {
+    inspect_target(path).map(|info| info.valid && info.gpt).unwrap_or(false)
+}
+
 pub fn kind_from_info(info: &StickInfo) -> crate::backend::StickKind {
     if !info.valid {
         return crate::backend::StickKind::Empty;
@@ -26,6 +30,13 @@ pub fn kind_from_info(info: &StickInfo) -> crate::backend::StickKind {
     crate::backend::StickKind::Installed { version }
 }
 
+fn timing(phase: &str, start: std::time::Instant) {
+    let ms = start.elapsed().as_millis();
+    let line = format!("timing phase={phase} ms={ms}");
+    crate::logfile::write(&line);
+    eprintln!("{line}");
+}
+
 pub fn write_target(
     expected: &Identity,
     now: &Identity,
@@ -33,19 +44,36 @@ pub fn write_target(
     allow_virtual: bool,
     progress: &Arc<Mutex<Progress>>,
 ) -> Result<(), InstallError> {
+    write_target_table(expected, now, mode, allow_virtual, progress, false)
+}
+
+pub fn write_target_table(
+    expected: &Identity,
+    now: &Identity,
+    mode: InstallMode,
+    allow_virtual: bool,
+    progress: &Arc<Mutex<Progress>>,
+    gpt: bool,
+) -> Result<(), InstallError> {
+    let t_ident = std::time::Instant::now();
     reverify(expected, now, allow_virtual)?;
     allow_write(now, allow_virtual)?;
+    timing("identity", t_ident);
+    let t_fp = std::time::Instant::now();
     let mut expected = expected.clone();
     let mut now = now.clone();
     crate::target::bind_fingerprint(&mut expected)?;
     crate::target::bind_fingerprint(&mut now)?;
+    timing("fingerprint", t_fp);
     if expected.usb && expected.serial.trim().is_empty() && expected.fingerprint != now.fingerprint {
         return Err(InstallError::IdentityChanged);
     }
+    let t_lock = std::time::Instant::now();
     #[cfg(target_os = "linux")]
     crate::linux::prepare_write(&now)?;
     #[cfg(windows)]
     let _locked = crate::windows::prepare_write(&now)?;
+    timing("lock_dismount", t_lock);
 
     let payload_path = payload::write_temp_payload().map_err(|_| InstallError::Payload)?;
     {
@@ -64,7 +92,14 @@ pub fn write_target(
         return Err(InstallError::IdentityChanged);
     }
     let progress_clone = progress.clone();
+    let mut last_stage = Stage::Inspect;
+    let mut stage_started = std::time::Instant::now();
     let mut sink = move |pr: norrsticka_core::Progress| {
+        if pr.stage != last_stage {
+            timing(&format!("{last_stage:?}"), stage_started);
+            last_stage = pr.stage;
+            stage_started = std::time::Instant::now();
+        }
         if std::env::var_os("NORR_DIAG").is_some() {
             eprintln!("diag progress {} {:?}", pr.percent, pr.stage);
         }
@@ -73,10 +108,11 @@ pub fn write_target(
             Stage::FormatP1 | Stage::WriteP2 | Stage::WriteMbr | Stage::Done
         ) || pr.percent >= 15;
         let mut slot = progress_clone.lock().unwrap();
-        *slot = Progress::Running {
-            percent: pr.percent,
-            wrote,
+        let percent = match *slot {
+            Progress::Running { percent, .. } => percent.max(pr.percent),
+            _ => pr.percent,
         };
+        *slot = Progress::Running { percent, wrote };
     };
     let core_mode = match mode {
         // UpdateOnly never falls through to a fresh erase of P1.
@@ -91,9 +127,13 @@ pub fn write_target(
         expected_size: Some(again.size),
         expected_model: Some(again.model.clone()),
         expected_serial: Some(again.serial.clone()),
+        gpt,
     };
+    let t_write = std::time::Instant::now();
     match install_target(req, &mut sink) {
         Ok(_) => {
+            timing("partition_format_p2", t_write);
+            let t_rescan = std::time::Instant::now();
             #[cfg(target_os = "linux")]
             if !again.image_file {
                 crate::linux::reread_partition_table(&again.path);
@@ -101,7 +141,9 @@ pub fn write_target(
             #[cfg(windows)]
             if !again.image_file {
                 crate::windows::reread_partition_table(&again.path);
+                crate::windows::hide_norrefi(&again.path);
             }
+            timing("rescan", t_rescan);
             let mut p = progress.lock().unwrap();
             *p = Progress::Done;
             Ok(())

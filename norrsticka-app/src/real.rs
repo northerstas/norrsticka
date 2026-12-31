@@ -3,7 +3,7 @@
 use crate::backend::{
     Device, InstallError, InstallMode, InstallerBackend, Progress, StickKind,
 };
-use crate::engine::{current_identity, inspect_kind, write_target};
+use crate::engine::{current_identity, inspect_gpt, inspect_kind, write_target_table};
 use crate::target::{allow_write, size_label, Identity};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -98,7 +98,14 @@ impl InstallerBackend for RealBackend {
         }
     }
 
-    fn start_install(&mut self, id: &str, mode: InstallMode) -> Result<(), InstallError> {
+    fn table_gpt(&mut self, id: &str) -> bool {
+        let Some(expected) = self.ids.get(id) else {
+            return false;
+        };
+        inspect_gpt(expected.path.as_path())
+    }
+
+    fn start_install(&mut self, id: &str, mode: InstallMode, gpt: bool) -> Result<(), InstallError> {
         if self.worker.is_some() {
             return Err(InstallError::Busy);
         }
@@ -117,9 +124,9 @@ impl InstallerBackend for RealBackend {
         let allow_virtual = self.allow_virtual;
         let handle = thread::spawn(move || {
             let result = if needs_helper() {
-                run_helper_install(&expected, mode, allow_virtual, &progress)
+                run_helper_install(&expected, mode, allow_virtual, gpt, &progress)
             } else {
-                write_target(&expected, &now, mode, allow_virtual, &progress)
+                write_target_table(&expected, &now, mode, allow_virtual, &progress, gpt)
             };
             if let Err(err) = result {
                 let wrote = matches!(
@@ -167,7 +174,7 @@ fn needs_helper() -> bool {
 }
 
 fn helper_inspect(expected: &Identity, allow_virtual: bool) -> Result<StickKind, InstallError> {
-    match run_helper("inspect", expected, false, allow_virtual) {
+    match run_helper("inspect", expected, false, allow_virtual, false) {
         Ok(out) => Ok(parse_kind(&out)),
         Err(err) => Err(err),
     }
@@ -177,6 +184,7 @@ fn run_helper_install(
     expected: &Identity,
     mode: InstallMode,
     allow_virtual: bool,
+    gpt: bool,
     progress: &Arc<Mutex<Progress>>,
 ) -> Result<(), InstallError> {
     {
@@ -191,6 +199,7 @@ fn run_helper_install(
         expected,
         mode == InstallMode::Erase,
         allow_virtual,
+        gpt,
     )?;
     let mut p = progress.lock().unwrap();
     *p = Progress::Done;
@@ -202,6 +211,7 @@ fn run_helper(
     expected: &Identity,
     erase: bool,
     allow_virtual: bool,
+    gpt: bool,
 ) -> Result<String, InstallError> {
     let exe = std::env::current_exe().map_err(|_| InstallError::Helper)?;
     let mut args = vec![
@@ -227,6 +237,9 @@ fn run_helper(
     }
     if allow_virtual {
         args.push("--allow-virtual".into());
+    }
+    if gpt {
+        args.push("--gpt".into());
     }
     let output = std::process::Command::new(&args[0])
         .args(&args[1..])

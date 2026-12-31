@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 slint::include_modules!();
 
 pub fn version() -> &'static str {
-    norrsticka::version()
+    norrsticka::display_version()
 }
 
 fn view_to_ui(view: FlowView) -> crate::ViewState {
@@ -83,14 +83,28 @@ impl App {
     }
 
     fn apply(&self, ui: &AppWindow) {
-        ui.set_app_version(version().into());
+        ui.set_app_version(norrsticka::version().into());
+        ui.set_display_version(version().into());
+        ui.set_about_text(format!("Norrsticka {} {}", version(), norrsticka::commit()).into());
         ui.set_english(self.model.english);
         ui.set_view(view_to_ui(self.model.view));
         ui.set_dialog(dialog_to_ui(self.model.dialog));
         ui.set_progress(self.model.percent as i32);
+        ui.set_gpt(self.model.gpt);
+        ui.set_table_locked(self.model.table_locked);
         if let Some(dev) = self.selected_device() {
             ui.set_device_chosen(true);
-            ui.set_device_name(dev.name.clone().into());
+            let table = if self.model.gpt { "GPT" } else { "MBR" };
+            let shown = if self.model.dialog == Dialog::Erase {
+                if dev.name.contains(&dev.size_label) {
+                    format!("{} · {table}", dev.name)
+                } else {
+                    format!("{} · {} · {table}", dev.name, dev.size_label)
+                }
+            } else {
+                dev.name.clone()
+            };
+            ui.set_device_name(shown.into());
             ui.set_device_size(dev.size_label.clone().into());
         } else {
             ui.set_device_chosen(false);
@@ -135,6 +149,25 @@ impl App {
             }
             "auto" => {
                 session::refresh_devices(&mut self.model, self.backend.as_mut(), &mut self.devices);
+            }
+            "radio" => {
+                self.model
+                    .select_device("sim-new-32".into(), StickKind::Empty);
+            }
+            "locked" => {
+                self.model.select_device_table(
+                    "sim-generic-64".into(),
+                    StickKind::Installed {
+                        version: norrsticka::backend::StickVersion::Semver("1.0.0".into()),
+                    },
+                    false,
+                );
+            }
+            "erase-gpt" => {
+                self.model
+                    .select_device("sim-new-32".into(), StickKind::Empty);
+                self.model.set_gpt(true);
+                self.model.click_install();
             }
             "01" => {
                 self.model.select_device(
@@ -235,7 +268,7 @@ fn parse_gui_args() -> (Option<String>, Option<String>, bool, bool) {
             }
             "--help" => {
                 eprintln!("Norrsticka {}", version());
-                eprintln!("  --screenshot 00..06|none|auto --out FILE [--lang en]");
+                eprintln!("  --screenshot 00..06|none|auto|radio|locked|erase-gpt --out FILE [--lang en]");
                 eprintln!("  list | install DEVICE | update DEVICE");
                 std::process::exit(0);
             }
@@ -277,7 +310,17 @@ fn main() {
     let (shot, out, english_flag, simulate_flag) = parse_gui_args();
     let screenshot = shot.is_some();
     let simulate = screenshot || simulate_flag;
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("femtovg".into())
+        .select()
+        .expect("femtovg renderer");
     let ui = AppWindow::new().expect("window");
+    logfile::write(&format!(
+        "start version={} commit={} renderer=femtovg",
+        version(),
+        norrsticka::commit()
+    ));
     let app = Rc::new(std::cell::RefCell::new(if screenshot {
         App::screenshot(shot.as_deref().unwrap_or("00"))
     } else {
@@ -330,6 +373,16 @@ fn main() {
             if app.model.dialog != Dialog::None {
                 ui.invoke_open_dialog_focus();
             }
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        let app = app.clone();
+        ui.on_set_gpt(move |gpt| {
+            let ui = ui_weak.unwrap();
+            let mut app = app.borrow_mut();
+            app.model.set_gpt(gpt);
+            app.apply(&ui);
         });
     }
     {
@@ -442,7 +495,7 @@ fn main() {
                     }
                 }
                 let progress = app.backend.poll_progress();
-                app.model.apply_progress(progress, version());
+                app.model.apply_progress(progress, norrsticka::version());
                 app.apply(&ui);
             },
         );
@@ -450,7 +503,7 @@ fn main() {
 
     if let (Some(_), Some(path)) = (shot, out) {
         ui.show().expect("show");
-        ui.window().set_size(slint::LogicalSize::new(440.0, 432.0));
+        ui.window().set_size(slint::LogicalSize::new(440.0, 464.0));
         let ui_weak = ui.as_weak();
         slint::Timer::single_shot(Duration::from_millis(250), move || {
             let ui = ui_weak.unwrap();
@@ -463,7 +516,7 @@ fn main() {
     }
 
     ui.show().expect("show");
-    ui.window().set_size(slint::LogicalSize::new(440.0, 432.0));
+    ui.window().set_size(slint::LogicalSize::new(440.0, 464.0));
     ui.run().expect("run");
 }
 
@@ -471,7 +524,8 @@ fn main() {
 mod tests {
     #[test]
     fn version_comes_from_cargo_package() {
-        assert_eq!(super::version(), env!("CARGO_PKG_VERSION"));
-        assert_eq!(super::version(), "1.0.1");
+        assert_eq!(norrsticka::version(), env!("CARGO_PKG_VERSION"));
+        assert_eq!(norrsticka::version(), "2.0.0");
+        assert!(super::version() == "2.0.0" || super::version() == "2.0.0-dev");
     }
 }

@@ -266,6 +266,7 @@ fn fresh_install_4g_fsck_and_layout() {
         expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 };
     let r = install(req, &mut ()).expect("install");
     assert!(!r.updated);
@@ -296,6 +297,7 @@ fn update_keeps_p1_file_mbr_uuid() {
             expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 },
         &mut (),
     )
@@ -323,6 +325,7 @@ fn update_keeps_p1_file_mbr_uuid() {
             expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 },
         &mut (),
     )
@@ -355,6 +358,7 @@ fn explicit_fresh_rewrites() {
             expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 },
         &mut (),
     )
@@ -369,6 +373,7 @@ fn explicit_fresh_rewrites() {
             expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 },
         &mut (),
     )
@@ -391,6 +396,7 @@ fn refuse_bad_payload() {
             expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 },
         &mut (),
     )
@@ -411,6 +417,7 @@ fn reserved_space_layout_is_detected() {
             expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 },
         &mut (),
     )
@@ -450,6 +457,7 @@ fn reserved_space_layout_is_detected() {
             expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 },
         &mut (),
     )
@@ -458,6 +466,57 @@ fn reserved_space_layout_is_detected() {
     let after = inspect(&img).unwrap();
     assert_eq!(after.p2_start, new_p2);
     assert_eq!(after.uuid, info.uuid);
+}
+
+#[test]
+fn gpt_install_hides_norrefi_and_keeps_p2() {
+    let img = scratch("fresh-gpt-4g.img", 4 * 1024 * 1024 * 1024);
+    let req = InstallRequest {
+        image: &img,
+        payload_xz: &payload(),
+        allow_virtual: false,
+        mode: InstallMode::Fresh,
+        expected_size: None,
+        expected_model: None,
+        expected_serial: None,
+        gpt: true,
+    };
+    install(req, &mut ()).expect("gpt install");
+    let info = inspect(&img).unwrap();
+    assert!(info.valid);
+    assert!(info.gpt);
+    let mut f = File::open(&img).unwrap();
+    let mut mbr = [0u8; 512];
+    f.read_exact(&mut mbr).unwrap();
+    assert_eq!(mbr[450], 0xEE);
+    assert!(mbr[384..400].iter().any(|&b| b != 0));
+    f.seek(SeekFrom::Start(2 * 512 + 128 + 48)).unwrap();
+    let mut attrs = [0u8; 8];
+    f.read_exact(&mut attrs).unwrap();
+    let bits = u64::from_le_bytes(attrs);
+    assert_eq!(bits, (1u64 << 62) | (1u64 << 63));
+    f.seek(SeekFrom::Start(2 * 512 + 48)).unwrap();
+    f.read_exact(&mut attrs).unwrap();
+    assert_eq!(u64::from_le_bytes(attrs), 0);
+    let p2_before = sha256_file_range(&img, info.p2_start as u64 * 512, info.p2_count as u64 * 512);
+    let req = InstallRequest {
+        image: &img,
+        payload_xz: &payload(),
+        allow_virtual: false,
+        mode: InstallMode::Auto,
+        expected_size: None,
+        expected_model: None,
+        expected_serial: None,
+        gpt: false,
+    };
+    let updated = install(req, &mut ()).expect("gpt update");
+    assert!(updated.updated);
+    let p2_after = sha256_file_range(&img, info.p2_start as u64 * 512, info.p2_count as u64 * 512);
+    assert_eq!(p2_before, p2_after);
+    let mut f = File::open(&img).unwrap();
+    f.seek(SeekFrom::Start(2 * 512 + 128 + 48)).unwrap();
+    f.read_exact(&mut attrs).unwrap();
+    assert_eq!(u64::from_le_bytes(attrs), (1u64 << 62) | (1u64 << 63));
 }
 
 #[test]
@@ -477,6 +536,7 @@ fn install_target_refuses_internal_disk() {
             expected_size: None,
     expected_model: None,
     expected_serial: None,
+        gpt: false,
 },
         &mut (),
     )

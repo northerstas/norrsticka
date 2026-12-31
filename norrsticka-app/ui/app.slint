@@ -53,8 +53,8 @@ component FocusRing inherits Rectangle {
     in property <bool> active;
     in property <bool> dialog-ring: false;
     in property <length> radius: 8px;
-    border-width: active ? 2px : 0px;
-    border-color: dialog-ring ? Theme.colors.white : Theme.colors.ice;
+    border-width: active ? (dialog-ring ? 1px : 2px) : 0px;
+    border-color: dialog-ring ? Theme.colors.accent : Theme.colors.ice;
     border-radius: radius;
     background: transparent;
 }
@@ -178,7 +178,12 @@ component GhostBtn inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    in-out property <string> app-version: "1.0.1";
+    in-out property <string> app-version: "2.0.0";
+    in-out property <string> display-version: "2.0.0-dev";
+    in-out property <string> about-text;
+    in-out property <bool> gpt: false;
+    in-out property <bool> table-locked: false;
+    callback set-gpt(bool);
     in-out property <bool> english: false;
     in-out property <ViewState> view: idle;
     in-out property <DialogKind> dialog: none;
@@ -200,6 +205,7 @@ export component AppWindow inherits Window {
     in-out property <int> dialog-focus: 0;
     in-out property <bool> enter-armed: true;
     in-out property <bool> keyboard-focus: false;
+    in-out property <bool> dialog-keyboard: false;
 
     callback select-device(int);
     callback install-clicked();
@@ -210,12 +216,12 @@ export component AppWindow inherits Window {
     callback erase-install();
     callback request-focus-install();
 
-    title: "Norrsticka " + app-version;
-    icon: @image-url("logo.png");
+    title: "Norrsticka " + display-version;
+    icon: @image-url("../windows/norr.ico");
     preferred-width: 440px;
-    preferred-height: 432px;
+    preferred-height: 464px;
     min-width: 440px;
-    min-height: 432px;
+    min-height: 464px;
     default-font-family: "Inter";
     background: Theme.colors.background;
     no-frame: false;
@@ -230,7 +236,7 @@ export component AppWindow inherits Window {
     property <string> t-status: english ? "Status: " : "Status: ";
     property <string> t-ready: english ? "Ready" : "Redo";
     property <string> t-working: english ? "In progress" : "Pågår";
-    property <string> t-done: english ? "Done" : "Klar";
+    property <string> t-done: english ? "Done" : "Klart";
     property <string> t-progress: english ? "Progress" : "Förlopp";
     property <string> t-update-title: english ? "Update Norrsticka?" : "Uppdatera Norrsticka?";
     property <string> t-keep: english ? "Install and keep files" : "Installera och behåll filer";
@@ -259,7 +265,7 @@ export component AppWindow inherits Window {
         width: 329.34px;
         height: 64px;
         accessible-role: text;
-        accessible-label: "Norrsticka " + app-version;
+        accessible-label: about-text;
         Image {
             x: 0;
             y: 14.54px;
@@ -301,7 +307,7 @@ export component AppWindow inherits Window {
         y: 80px;
         width: 392px;
         height: 16px;
-        text: "exFAT · MBR";
+        text: gpt ? (english ? "exFAT · GPT (UEFI only)" : "exFAT · GPT (endast UEFI)") : "exFAT · MBR";
         color: Theme.colors.muted;
         font-size: 12px;
         horizontal-alignment: center;
@@ -396,9 +402,88 @@ export component AppWindow inherits Window {
         }
     }
 
+    table-row := Rectangle {
+        x: 24px;
+        y: 192px;
+        width: 392px;
+        height: 24px;
+        accessible-role: text;
+        accessible-label: table-locked ? (english ? "Changing the partition table requires Start over and erase" : "Byte av partitionstabell kräver Börja om och radera") : (english ? "Partition table" : "Partitionstabell");
+        HorizontalLayout {
+            alignment: center;
+            spacing: 24px;
+            Text {
+                text: english ? "Partition table" : "Partitionstabell";
+                color: table-locked ? Theme.colors.disabled-fg : Theme.colors.muted;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    border-width: 1px;
+                    border-color: Theme.colors.muted;
+                    y: (parent.height - self.height) / 2;
+                    if !gpt: Rectangle {
+                        x: 3px;
+                        y: 3px;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: table-locked ? Theme.colors.disabled-fg : Theme.colors.accent;
+                    }
+                }
+                Text {
+                    text: "MBR";
+                    color: table-locked ? Theme.colors.disabled-fg : Theme.colors.text;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    enabled: controls-on && !table-locked;
+                    mouse-cursor: pointer;
+                    clicked => { root.set-gpt(false); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    border-width: 1px;
+                    border-color: Theme.colors.muted;
+                    y: (parent.height - self.height) / 2;
+                    if gpt: Rectangle {
+                        x: 3px;
+                        y: 3px;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: table-locked ? Theme.colors.disabled-fg : Theme.colors.accent;
+                    }
+                }
+                Text {
+                    text: "GPT";
+                    color: table-locked ? Theme.colors.disabled-fg : Theme.colors.text;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    enabled: controls-on && !table-locked;
+                    mouse-cursor: pointer;
+                    clicked => { root.set-gpt(true); }
+                }
+            }
+        }
+    }
+
     card := Rectangle {
         x: 24px;
-        y: 196px;
+        y: 228px;
         width: 392px;
         height: 52px;
         border-radius: 12px;
@@ -453,7 +538,7 @@ export component AppWindow inherits Window {
 
     status-block := Rectangle {
         x: 24px;
-        y: 264px;
+        y: 296px;
         width: 392px;
         height: 40px;
         accessible-role: text;
@@ -561,7 +646,7 @@ export component AppWindow inherits Window {
 
     progress-bar := Rectangle {
         x: 24px;
-        y: 312px;
+        y: 344px;
         width: 392px;
         height: 8px;
         border-radius: 4px;
@@ -585,7 +670,7 @@ export component AppWindow inherits Window {
 
     install-btn := PrimaryBtn {
         x: 24px;
-        y: 336px;
+        y: 368px;
         width: 392px;
         height: 44px;
         label: t-install;
@@ -597,7 +682,7 @@ export component AppWindow inherits Window {
 
     lang-btn := Rectangle {
         x: 200px;
-        y: 392px;
+        y: 424px;
         width: 40px;
         height: 24px;
         border-radius: 4px;
@@ -629,7 +714,7 @@ export component AppWindow inherits Window {
 
     if list-open && controls-on: Rectangle {
         x: 24px;
-        y: 188px;
+        y: 220px;
         width: 392px;
         height: min(160px, 8px + device-names.length * 32px);
         background: Theme.colors.surface;
@@ -813,8 +898,8 @@ export component AppWindow inherits Window {
                     show-icon: false;
                     dialog-ring: true;
                     label: t-keep;
-                    focused: dialog-focus == 0;
-                    clicked => { root.keep-files(); }
+                    focused: root.dialog-keyboard && dialog-focus == 0;
+                    clicked => { root.dialog-keyboard = false; root.keep-files(); }
                 }
                 GhostBtn {
                     label: t-start-over;
@@ -822,13 +907,13 @@ export component AppWindow inherits Window {
                     show-icon: true;
                     text-color: Theme.colors.danger;
                     outline-color: Theme.colors.danger-border;
-                    focused: dialog-focus == 1;
-                    clicked => { root.start-over(); }
+                    focused: root.dialog-keyboard && dialog-focus == 1;
+                    clicked => { root.dialog-keyboard = false; root.start-over(); }
                 }
                 GhostBtn {
                     label: t-cancel;
-                    focused: dialog-focus == 2;
-                    clicked => { root.cancel-dialog(); }
+                    focused: root.dialog-keyboard && dialog-focus == 2;
+                    clicked => { root.dialog-keyboard = false; root.cancel-dialog(); }
                 }
             }
 
@@ -843,8 +928,8 @@ export component AppWindow inherits Window {
                     show-icon: false;
                     dialog-ring: true;
                     label: t-cancel;
-                    focused: dialog-focus == 0;
-                    clicked => { root.cancel-dialog(); }
+                    focused: root.dialog-keyboard && dialog-focus == 0;
+                    clicked => { root.dialog-keyboard = false; root.cancel-dialog(); }
                 }
                 PrimaryBtn {
                     height: 40px;
@@ -855,8 +940,8 @@ export component AppWindow inherits Window {
                     text-color: Theme.colors.background;
                     icon: @image-url("icons/triangle-alert.svg");
                     label: t-erase-go;
-                    focused: dialog-focus == 1;
-                    clicked => { root.erase-install(); }
+                    focused: root.dialog-keyboard && dialog-focus == 1;
+                    clicked => { root.dialog-keyboard = false; root.erase-install(); }
                 }
             }
         }
@@ -869,11 +954,18 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 if event.text == Key.Tab && !event.modifiers.shift {
+                    root.dialog-keyboard = true;
                     root.advance-dialog-focus(1);
                     return accept;
                 }
                 if event.text == Key.Tab && event.modifiers.shift {
+                    root.dialog-keyboard = true;
                     root.advance-dialog-focus(-1);
+                    return accept;
+                }
+                if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                    root.dialog-keyboard = true;
+                    root.advance-dialog-focus(event.text == Key.UpArrow ? -1 : 1);
                     return accept;
                 }
                 if event.text == Key.Return || event.text == " " {
@@ -923,5 +1015,6 @@ export component AppWindow inherits Window {
     public function open-dialog-focus() {
         dialog-focus = 0;
         enter-armed = false;
+        dialog-keyboard = false;
     }
 }
