@@ -365,7 +365,16 @@ fn windows_bus_and_serial(path: &Path) -> Result<(u32, String)> {
         .read(true)
         .share_mode(1 | 2)
         .open(path)
-        .map_err(Error::from)?;
+        .map_err(|e| {
+            if std::env::var_os("NORR_DIAG").is_some() {
+                eprintln!(
+                    "diag open {} for bus query failed: win32={} {e}",
+                    path.display(),
+                    e.raw_os_error().unwrap_or(-1)
+                );
+            }
+            Error::from(e)
+        })?;
     #[repr(C)]
     struct StoragePropertyQuery {
         property_id: u32,

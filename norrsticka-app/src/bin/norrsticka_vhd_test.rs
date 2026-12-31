@@ -129,6 +129,14 @@ fn probe_disk(device: &str) {
         ),
     }
 
+    match file.metadata() {
+        Ok(meta) => eprintln!("diag GetFileInformationByHandle/metadata ok is_file={}", meta.is_file()),
+        Err(err) => eprintln!(
+            "diag GetFileInformationByHandle/metadata failed: win32={} {err}",
+            err.raw_os_error().unwrap_or(-1)
+        ),
+    }
+
     for (name, code) in [
         ("FSCTL_LOCK_VOLUME", 0x0009_0018u32),
         ("FSCTL_DISMOUNT_VOLUME", 0x0009_0020u32),
