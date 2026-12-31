@@ -1,24 +1,8 @@
-mod backend;
-mod cli;
-mod engine;
-mod flow;
-mod helper;
-mod messages;
-mod payload;
-mod real;
-mod settings;
-mod sim;
-mod target;
-
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(windows)]
-mod windows;
-
-use backend::{InstallError, InstallMode, InstallerBackend, Progress, StickKind};
-use flow::{Dialog, Model, ViewState as FlowView};
-use real::RealBackend;
-use sim::SimulatedBackend;
+use norrsticka::backend::{InstallError, InstallMode, InstallerBackend, Progress, StickKind};
+use norrsticka::flow::{Dialog, Model, ViewState as FlowView};
+use norrsticka::real::RealBackend;
+use norrsticka::sim::SimulatedBackend;
+use norrsticka::{cli, helper, messages, payload, settings};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::env;
 use std::rc::Rc;
@@ -27,7 +11,7 @@ use std::time::Duration;
 slint::include_modules!();
 
 pub fn version() -> &'static str {
-    env!("NORR_VERSION")
+    norrsticka::version()
 }
 
 fn view_to_ui(view: FlowView) -> crate::ViewState {
@@ -51,7 +35,7 @@ fn dialog_to_ui(dialog: Dialog) -> crate::DialogKind {
 struct App {
     model: Model,
     backend: Box<dyn InstallerBackend>,
-    devices: Vec<backend::Device>,
+    devices: Vec<norrsticka::backend::Device>,
 }
 
 impl App {
@@ -81,7 +65,7 @@ impl App {
         }
     }
 
-    fn selected_device(&self) -> Option<&backend::Device> {
+    fn selected_device(&self) -> Option<&norrsticka::backend::Device> {
         let id = self.model.selected_id.as_ref()?;
         self.devices.iter().find(|d| &d.id == id)
     }
@@ -133,7 +117,7 @@ impl App {
                 self.model.select_device(
                     "sim-generic-64".into(),
                     StickKind::Installed {
-                        version: backend::StickVersion::Semver("1.0.0".into()),
+                        version: norrsticka::backend::StickVersion::Semver("1.0.0".into()),
                     },
                 );
             }
@@ -141,7 +125,7 @@ impl App {
                 self.model.select_device(
                     "sim-generic-64".into(),
                     StickKind::Installed {
-                        version: backend::StickVersion::Semver("1.0.0".into()),
+                        version: norrsticka::backend::StickVersion::Semver("1.0.0".into()),
                     },
                 );
                 self.model.click_install();
@@ -155,7 +139,7 @@ impl App {
                 self.model.select_device(
                     "sim-generic-64".into(),
                     StickKind::Installed {
-                        version: backend::StickVersion::Semver("1.0.0".into()),
+                        version: norrsticka::backend::StickVersion::Semver("1.0.0".into()),
                     },
                 );
                 self.model.click_install();
@@ -172,7 +156,7 @@ impl App {
                 self.model.select_device(
                     "sim-generic-64".into(),
                     StickKind::Installed {
-                        version: backend::StickVersion::Semver("1.0.0".into()),
+                        version: norrsticka::backend::StickVersion::Semver("1.0.0".into()),
                     },
                 );
                 self.model.click_install();
@@ -183,7 +167,7 @@ impl App {
                 self.model.select_device(
                     "sim-generic-64".into(),
                     StickKind::Installed {
-                        version: backend::StickVersion::Semver("1.0.0".into()),
+                        version: norrsticka::backend::StickVersion::Semver("1.0.0".into()),
                     },
                 );
                 self.model.click_install();

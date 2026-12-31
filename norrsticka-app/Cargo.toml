@@ -35,6 +35,15 @@ slint-build = "=1.19.1"
 sha2 = "0.10"
 embed-manifest = "1.5.1"
 
+[features]
+# CI-only. Not enabled when building Norrsticka.exe.
+vhd-test = ["norrsticka-core/vhd-test"]
+
+[[bin]]
+name = "norrsticka-vhd-test"
+path = "src/bin/norrsticka_vhd_test.rs"
+required-features = ["vhd-test"]
+
 [profile.release]
 lto = true
 codegen-units = 1

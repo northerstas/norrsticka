@@ -269,10 +269,12 @@ fn windows_allow(path: &Path, allow_virtual: bool) -> Result<()> {
         return Err(Error::msg("refusing the system disk"));
     }
     if bus != 7 {
-        // 14 = virtual, 15 = file-backed virtual. Test switch only.
+        // 14 = virtual, 15 = file-backed virtual. Compiled only into the CI test binary.
+        #[cfg(feature = "vhd-test")]
         if allow_virtual && (bus == 14 || bus == 15) {
             return Ok(());
         }
+        let _ = allow_virtual;
         return Err(Error::msg("refusing a disk that is not USB"));
     }
     let _ = serial;

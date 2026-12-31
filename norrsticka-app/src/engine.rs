@@ -92,6 +92,10 @@ pub fn write_target(
             if !again.image_file {
                 crate::linux::reread_partition_table(&again.path);
             }
+            #[cfg(windows)]
+            if !again.image_file {
+                crate::windows::reread_partition_table(&again.path);
+            }
             let mut p = progress.lock().unwrap();
             *p = Progress::Done;
             Ok(())
@@ -134,7 +138,7 @@ pub fn map_core_error(err: &norrsticka_core::Error, wrote: bool) -> InstallError
     {
         return InstallError::Permission;
     }
-    if text.contains("busy") || text.contains("os error 16") {
+    if text.contains("busy") || text.contains("os error 16") || text.contains("os error 32") {
         return InstallError::Busy;
     }
     if text.contains("read-only") || text.contains("write protect") || text.contains("os error 30") {

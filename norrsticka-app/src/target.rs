@@ -66,7 +66,12 @@ pub fn allow_write(id: &Identity, allow_virtual: bool) -> Result<(), InstallErro
         }
         return Ok(());
     }
-    if allow_virtual && (id.loop_dev || id.image_file || id.virtual_disk) && !id.system {
+    if allow_virtual && (id.loop_dev || id.image_file) && !id.system {
+        return Ok(());
+    }
+    // File-backed virtual disks are accepted only by the CI test binary.
+    #[cfg(feature = "vhd-test")]
+    if allow_virtual && id.virtual_disk && !id.system {
         return Ok(());
     }
     Err(InstallError::NotAllowed)
@@ -189,6 +194,10 @@ mod tests {
         vhd.virtual_disk = true;
         vhd.serial.clear();
         assert_eq!(allow_write(&vhd, false), Err(InstallError::NotAllowed));
+        // The shipped program never writes a virtual disk. The CI test binary is separate.
+        #[cfg(not(feature = "vhd-test"))]
+        assert_eq!(allow_write(&vhd, true), Err(InstallError::NotAllowed));
+        #[cfg(feature = "vhd-test")]
         assert!(allow_write(&vhd, true).is_ok());
     }
 

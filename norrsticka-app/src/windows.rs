@@ -75,7 +75,7 @@ pub fn list_identities(allow_virtual: bool) -> Vec<Identity> {
         if let Some(id) = identity_for_drive(&path, n, &system) {
             if id.usb && !id.system && crate::target::allow_write(&id, false).is_ok() {
                 out.push(id);
-            } else if allow_virtual && id.virtual_disk && !id.system && n != 0 {
+            } else if cfg!(feature = "vhd-test") && allow_virtual && id.virtual_disk && !id.system && n != 0 {
                 out.push(id);
             }
         }
@@ -282,6 +282,18 @@ pub fn prepare_write(id: &Identity) -> Result<Vec<std::fs::File>, InstallError> 
         locked.push(file);
     }
     Ok(locked)
+}
+
+pub fn reread_partition_table(path: &Path) {
+    let Ok(file) = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(path)
+    else {
+        return;
+    };
+    let _ = ioctl_none(&file, 0x0007_0140);
 }
 
 fn ioctl_none(file: &std::fs::File, code: u32) -> std::io::Result<()> {

@@ -20,6 +20,10 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_IO",
 ] }
 
+[features]
+# CI-only. Lets a test binary write a file-backed virtual disk.
+vhd-test = []
+
 [dev-dependencies]
 sha2 = "0.10"
 

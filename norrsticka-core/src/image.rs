@@ -21,7 +21,7 @@ impl Image {
 
     /// Open a regular image file or a block device that the caller has already validated.
     pub fn open_rw_target(path: &Path) -> Result<Self> {
-        let file = OpenOptions::new().read(true).write(true).open(path)?;
+        let file = open_target(path, true)?;
         let size = target_size(&file, path)?;
         if size < 512 {
             return Err(Error::msg("image is too small"));
@@ -30,7 +30,7 @@ impl Image {
     }
 
     pub fn open_ro_target(path: &Path) -> Result<Self> {
-        let file = File::open(path)?;
+        let file = open_target(path, false)?;
         let size = target_size(&file, path)?;
         Ok(Self { file, size })
     }
@@ -56,6 +56,20 @@ impl Image {
         self.file.sync_all()?;
         Ok(())
     }
+}
+
+fn open_target(path: &Path, write: bool) -> Result<File> {
+    let mut opts = OpenOptions::new();
+    opts.read(true).write(write);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let lower = path.to_string_lossy().to_ascii_lowercase();
+        if lower.starts_with("\\\\.\\physicaldrive") {
+            opts.share_mode(0x1 | 0x2);
+        }
+    }
+    Ok(opts.open(path)?)
 }
 
 fn target_size(file: &File, path: &Path) -> Result<u64> {
