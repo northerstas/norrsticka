@@ -1,19 +1,28 @@
 //! OS-independent Norrsticka installer core.
-//! Writes image files only. Device backends come later.
+//! The default install and inspect paths accept image files only.
+//! Device backends open a validated target through install_target and inspect_target.
 
+mod aligned_io;
 mod detect;
+mod device_guard;
 mod error;
 mod exfat;
 mod fat16;
+mod gpt;
 mod image;
 mod layout;
 mod mbr;
 mod p2;
 mod progress;
 
-pub use detect::{inspect, StickInfo, VersionKind};
+pub use device_guard::allow_block_target;
+#[cfg(target_os = "linux")]
+pub use device_guard::{linux_is_system_disk, linux_is_usb, linux_system_disks, linux_whole_disks};
+
+pub use detect::{inspect, inspect_target, StickInfo, VersionKind};
 pub use error::Error;
-pub use install::{install, InstallMode, InstallRequest, InstallResult};
+pub use install::{install, install_target, InstallMode, InstallRequest, InstallResult};
+pub use p2::{load_payload, verify_and_unpack};
 pub use progress::{Progress, ProgressSink, Stage};
 
 mod install;

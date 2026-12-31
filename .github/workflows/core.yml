@@ -23,7 +23,7 @@ jobs:
       - name: Install fsck.exfat and mtools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends exfatprogs xz-utils
+          sudo apt-get install -y --no-install-recommends exfatprogs xz-utils gdisk
 
       - name: Extract pinned P2 payload
         run: |
@@ -47,7 +47,29 @@ jobs:
         run: |
           img="${RUNNER_TEMP}/core-4g.img"
           truncate -s 4G "$img"
+          start=$(date +%s%3N)
           cargo run --locked --release -- install "$img" --payload "$NORR_P2_XZ" --fresh
+          echo "timing core linux fresh $(( $(date +%s%3N) - start )) ms"
+          upd="${RUNNER_TEMP}/core-4g-update.img"
+          cp "$img" "$upd"
+          start=$(date +%s%3N)
+          cargo run --locked --release -- install "$upd" --payload "$NORR_P2_XZ"
+          echo "timing core linux update $(( $(date +%s%3N) - start )) ms"
+          python3 - "$upd" << 'PY'
+          import sys, time
+          path=sys.argv[1]
+          f=open(path,'rb'); mbr=f.read(512)
+          start=int.from_bytes(mbr[454:458],'little'); count=int.from_bytes(mbr[458:462],'little')
+          f.seek(start*512)
+          left=count*512
+          t=time.perf_counter()
+          while left:
+              b=f.read(min(left, 8*1024*1024))
+              if not b: raise SystemExit('short P1 read')
+              left-=len(b)
+          f.close()
+          print('timing plain P1 read linux image %d ms' % int((time.perf_counter()-t)*1000))
+          PY
           python3 - << 'PY'
           import os, struct, hashlib, subprocess, sys
           img = os.environ["RUNNER_TEMP"] + "/core-4g.img"
@@ -78,6 +100,46 @@ jobs:
           r = subprocess.run(["fsck.exfat", "-n", p1])
           sys.exit(r.returncode)
           PY
+
+      - name: fsck core output at both cluster sizes
+        working-directory: norrsticka-core
+        env:
+          NORR_P2_XZ: ${{ github.workspace }}/payload/norr.disk.img.xz
+        run: |
+          set -euo pipefail
+          check_one() {
+            local name="$1" size="$2" want_cluster="$3"
+            local img="${RUNNER_TEMP}/core-${name}.img"
+            truncate -s "$size" "$img"
+            cargo run --locked --release -- install "$img" --payload "$NORR_P2_XZ" --fresh
+            python3 - "$img" "$want_cluster" << 'PY'
+          import os, struct, subprocess, sys
+          img, want = sys.argv[1], int(sys.argv[2])
+          with open(img, "rb") as f:
+              mbr = f.read(512)
+              p1_start = struct.unpack_from("<I", mbr, 454)[0]
+              p1_count = struct.unpack_from("<I", mbr, 458)[0]
+              f.seek(p1_start * 512)
+              vbr = f.read(512)
+              assert vbr[3:11] == b"EXFAT   "
+              spc = 1 << vbr[109]
+              cluster = spc * 512
+              assert cluster == want, (cluster, want)
+          loop = subprocess.check_output([
+              "sudo", "losetup", "-f", "--show",
+              "-o", str(p1_start * 512),
+              "--sizelimit", str(p1_count * 512),
+              img,
+          ], text=True).strip()
+          try:
+              r = subprocess.run(["sudo", "fsck.exfat", "-n", loop])
+              sys.exit(r.returncode)
+          finally:
+              subprocess.run(["sudo", "losetup", "-d", loop], check=False)
+          PY
+          }
+          check_one 4g 4G 32768
+          check_one 64g 64G 131072
 
   windows:
     name: core-windows
@@ -177,7 +239,8 @@ jobs:
 
           $sizes = @(
             @{ Name = "4g"; MB = 4096 },
-            @{ Name = "16g"; MB = 16384 }
+            @{ Name = "16g"; MB = 16384 },
+            @{ Name = "64g"; MB = 65536 }
           )
           $report = Join-Path $work "windows-reference.txt"
           "" | Set-Content $report
@@ -193,7 +256,10 @@ jobs:
             if ($disk.BusType -eq "USB") { throw "unexpected USB bus for VHD" }
             # Never touch disk 0.
             if ($num -eq 0) { throw "refusing disk 0" }
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
             $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/I","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+            $sw.Stop()
+            Write-Host "timing Norrdisk install $($s.Name) $($sw.ElapsedMilliseconds) ms"
             Write-Host "Norrdisk install exit $($p.ExitCode)"
             if ($p.ExitCode -ne 0) {
               if (Test-Path (Join-Path $env:RUNNER_TEMP "cli_log.txt")) { Get-Content (Join-Path $env:RUNNER_TEMP "cli_log.txt") | Out-Host }
@@ -287,5 +353,196 @@ jobs:
           "@ $raw $core
             if ($LASTEXITCODE -ne 0) { throw "compare failed for $($s.Name)" }
             Add-Content $report "PASS $($s.Name)"
+            Remove-Item $raw, $core -Force -ErrorAction SilentlyContinue
           }
+
+          # Update path on a 4 GiB virtual disk. Never touch disk 0.
+          $vhd = Join-Path $work "win-update.vhd"
+          if (Test-Path $vhd) { Remove-Item $vhd -Force }
+          New-Vhd $vhd 4096
+          Start-Sleep -Seconds 2
+          $num = Get-VhdDiskNumber $vhd
+          if ($num -eq 0) { throw "refusing disk 0" }
+          $exe = Join-Path $env:RUNNER_TEMP "Norrdisk.exe"
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/I","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+          $sw.Stop()
+          Write-Host "timing Norrdisk install before update $($sw.ElapsedMilliseconds) ms"
+          if ($p.ExitCode -ne 0) { throw "Norrdisk install before update failed" }
+          $part = Get-Partition -DiskNumber $num -PartitionNumber 1
+          if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
+          $letter = (Get-Partition -DiskNumber $num -PartitionNumber 1).DriveLetter
+          if (-not $letter) { throw "P1 has no drive letter" }
+          Set-Content -Path "${letter}:\norr-marker.txt" -Value "keep-me" -Encoding ascii
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/U","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+          $sw.Stop()
+          Write-Host "timing Norrdisk update $($sw.ElapsedMilliseconds) ms"
+          if ($p.ExitCode -ne 0) { throw "Norrdisk update failed" }
+          if (-not (Test-Path "${letter}:\norr-marker.txt")) { throw "Windows update erased P1 marker" }
+          $disk = Get-Disk -Number $num
+          $raw = Join-Path $work "win-update.img"
+          $size = [int64]$disk.Size
+          $src = [System.IO.File]::Open("\\.\PhysicalDrive$num", [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+          try {
+            $dst = [System.IO.File]::Create($raw)
+            try {
+              $buf = New-Object byte[] (8 * 1024 * 1024)
+              $left = $size
+              while ($left -gt 0) {
+                $want = [int][Math]::Min([int64]$buf.Length, $left)
+                $n = $src.Read($buf, 0, $want)
+                if ($n -le 0) { throw "short read from PhysicalDrive$num" }
+                $dst.Write($buf, 0, $n)
+                $left -= $n
+              }
+            } finally { $dst.Close() }
+          } finally { $src.Close() }
+          Dismount-Vhd $vhd
+
+          $core = Join-Path $work "core-update.img"
+          $fs = [System.IO.File]::Create($core)
+          $fs.SetLength($size)
+          $fs.Close()
+          $coreExe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-core\target\release\norrsticka-core.exe"
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          & $coreExe install $core --payload (Join-Path $env:GITHUB_WORKSPACE "payload\norr.disk.img.xz") --fresh
+          $sw.Stop()
+          Write-Host "timing core image install $($sw.ElapsedMilliseconds) ms"
+          if ($LASTEXITCODE -ne 0) { throw "core install before update failed" }
+          $before = (Get-FileHash -Algorithm SHA256 -Path $core).Hash
+          python -c @"
+          import hashlib, sys
+          path=sys.argv[1]
+          f=open(path,'rb'); mbr=f.read(512)
+          start=int.from_bytes(mbr[454:458],'little'); count=int.from_bytes(mbr[458:462],'little')
+          f.seek(start*512)
+          h=hashlib.sha256(); left=count*512
+          while left:
+              b=f.read(min(left, 8*1024*1024)); h.update(b); left-=len(b)
+          f.close(); print(h.hexdigest())
+          "@ $core | Tee-Object -Variable p1before
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          & $coreExe install $core --payload (Join-Path $env:GITHUB_WORKSPACE "payload\norr.disk.img.xz")
+          $sw.Stop()
+          Write-Host "timing core image update $($sw.ElapsedMilliseconds) ms"
+          if ($LASTEXITCODE -ne 0) { throw "core update failed" }
+          python -c @"
+          import hashlib, sys
+          path=sys.argv[1]
+          f=open(path,'rb'); mbr=f.read(512)
+          start=int.from_bytes(mbr[454:458],'little'); count=int.from_bytes(mbr[458:462],'little')
+          f.seek(start*512)
+          h=hashlib.sha256(); left=count*512
+          while left:
+              b=f.read(min(left, 8*1024*1024)); h.update(b); left-=len(b)
+          f.close(); print(h.hexdigest())
+          "@ $core | Tee-Object -Variable p1after
+          if ("$p1before" -ne "$p1after") { throw "core update changed P1" }
+          python -c @"
+          import sys
+          def p2(path):
+              f=open(path,'rb'); mbr=f.read(512)
+              start=int.from_bytes(mbr[470:474],'little'); count=int.from_bytes(mbr[474:478],'little')
+              f.seek(start*512); b=f.read(count*512); f.close(); return b
+          if p2(sys.argv[1]) != p2(sys.argv[2]):
+              raise SystemExit('P2 differs after update')
+          print('UPDATE COMPARE PASS')
+          "@ $raw $core
+          if ($LASTEXITCODE -ne 0) { throw "update compare failed" }
+          Add-Content $report "PASS update"
           Get-Content $report
+
+          python -c @"
+          import sys, time
+          path=sys.argv[1]
+          f=open(path,'rb'); mbr=f.read(512)
+          start=int.from_bytes(mbr[454:458],'little'); count=int.from_bytes(mbr[458:462],'little')
+          f.seek(start*512)
+          left=count*512
+          t=time.perf_counter()
+          while left:
+              b=f.read(min(left, 8*1024*1024))
+              if not b: raise SystemExit('short P1 read')
+              left-=len(b)
+          f.close()
+          print('timing plain P1 read image %d ms' % int((time.perf_counter()-t)*1000))
+          "@ $core
+
+      - name: Time VHD paths and a plain P1 read
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:NORR_DIAG = "1"
+          cargo build --locked --release --manifest-path norrsticka-app/Cargo.toml --features vhd-test --bin norrsticka-vhd-test
+          $testExe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-app\target\release\norrsticka-vhd-test.exe"
+          $norr = Join-Path $env:RUNNER_TEMP "Norrdisk.exe"
+          if (-not (Test-Path $norr)) { throw "Norrdisk.exe missing" }
+          $work = Join-Path $env:RUNNER_TEMP "same-runner-vhd"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          function New-TimingVhd([string]$Path) {
+            @"
+          create vdisk file="$Path" maximum=4096 type=expandable
+          attach vdisk
+          "@ | diskpart | Out-Host
+            Start-Sleep -Seconds 2
+            $img = Get-DiskImage -ImagePath $Path
+            if (-not $img.Attached) { throw "VHD not attached" }
+            if ($img.Number -eq 0) { throw "refusing disk 0" }
+            return $img.Number
+          }
+          function Remove-TimingVhd([string]$Path) {
+            @"
+          select vdisk file="$Path"
+          detach vdisk
+          "@ | diskpart | Out-Host
+          }
+          $norrVhd = Join-Path $work "norrdisk.vhd"
+          $norrNum = New-TimingVhd $norrVhd
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $norr -ArgumentList @("NORRCLI","/I","/PhyDrive:$norrNum","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+          $sw.Stop()
+          Write-Host "timing Norrdisk VHD install $($sw.ElapsedMilliseconds) ms"
+          if ($p.ExitCode -ne 0) { throw "Norrdisk VHD install failed" }
+          $part = Get-Partition -DiskNumber $norrNum -PartitionNumber 1
+          if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $norr -ArgumentList @("NORRCLI","/U","/PhyDrive:$norrNum","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+          $sw.Stop()
+          Write-Host "timing Norrdisk VHD update $($sw.ElapsedMilliseconds) ms"
+          if ($p.ExitCode -ne 0) { throw "Norrdisk VHD update failed" }
+          Remove-TimingVhd $norrVhd
+
+          $coreVhd = Join-Path $work "core.vhd"
+          $coreNum = New-TimingVhd $coreVhd
+          $drive = "\\.\PhysicalDrive$coreNum"
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          & $testExe install $drive
+          $sw.Stop()
+          Write-Host "timing core VHD install $($sw.ElapsedMilliseconds) ms"
+          if ($LASTEXITCODE -ne 0) { throw "core VHD install failed" }
+          $probe = [System.IO.File]::Open($drive, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+          try {
+            $mbr = New-Object byte[] 512
+            if ($probe.Read($mbr, 0, 512) -ne 512) { throw "short MBR read" }
+            $p1Start = [BitConverter]::ToUInt32($mbr, 454)
+            $p1Count = [BitConverter]::ToUInt32($mbr, 458)
+            [void]$probe.Seek([int64]$p1Start * 512, [System.IO.SeekOrigin]::Begin)
+            $buf = New-Object byte[] (8 * 1024 * 1024)
+            $left = [int64]$p1Count * 512
+            $swRead = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($left -gt 0) {
+              $want = [int][Math]::Min([int64]$buf.Length, $left)
+              $n = $probe.Read($buf, 0, $want)
+              if ($n -le 0) { throw "short VHD P1 read" }
+              $left -= $n
+            }
+            $swRead.Stop()
+            Write-Host "timing plain P1 read VHD $($swRead.ElapsedMilliseconds) ms"
+          } finally { $probe.Close() }
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          & $testExe update $drive
+          $sw.Stop()
+          Write-Host "timing core VHD update $($sw.ElapsedMilliseconds) ms"
+          if ($LASTEXITCODE -ne 0) { throw "core VHD update failed" }
+          Remove-TimingVhd $coreVhd

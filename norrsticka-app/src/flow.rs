@@ -29,6 +29,8 @@ pub struct Model {
     pub wrote: bool,
     pub error: Option<InstallError>,
     pub english: bool,
+    pub gpt: bool,
+    pub table_locked: bool,
 }
 
 impl Default for Model {
@@ -43,30 +45,56 @@ impl Default for Model {
             wrote: false,
             error: None,
             english: false,
+            gpt: false,
+            table_locked: false,
         }
     }
 }
 
 impl Model {
     pub fn select_device(&mut self, id: String, stick: StickKind) {
+        self.select_device_table(id, stick, false);
+    }
+
+    pub fn select_device_table(&mut self, id: String, stick: StickKind, gpt: bool) {
         if self.view == ViewState::Installing {
             return;
         }
+        let same = self.selected_id.as_deref() == Some(id.as_str());
+        let keep_gpt = self.gpt;
         self.selected_id = Some(id);
-        self.stick = stick;
+        self.stick = stick.clone();
         self.view = ViewState::Selected;
         self.dialog = Dialog::None;
         self.percent = 0;
         self.wrote = false;
         self.error = None;
+        if matches!(stick, StickKind::Installed { .. }) {
+            self.gpt = gpt;
+            self.table_locked = true;
+        } else {
+            self.table_locked = false;
+            self.gpt = if same { keep_gpt } else { false };
+        }
+    }
+
+    pub fn set_gpt(&mut self, gpt: bool) {
+        if self.table_locked || self.view == ViewState::Installing {
+            return;
+        }
+        self.gpt = gpt;
     }
 
     pub fn refresh(&mut self, still_present: Option<(String, StickKind)>) {
+        self.refresh_table(still_present.map(|(id, stick)| (id, stick, false)));
+    }
+
+    pub fn refresh_table(&mut self, still_present: Option<(String, StickKind, bool)>) {
         if self.view == ViewState::Installing {
             return;
         }
         match still_present {
-            Some((id, stick)) => self.select_device(id, stick),
+            Some((id, stick, gpt)) => self.select_device_table(id, stick, gpt),
             None => {
                 *self = Model {
                     english: self.english,
@@ -74,6 +102,18 @@ impl Model {
                 };
             }
         }
+    }
+
+    pub fn inspect_failed(&mut self, error: crate::backend::InstallError) {
+        if self.view == ViewState::Installing {
+            return;
+        }
+        self.view = ViewState::Error;
+        self.dialog = Dialog::None;
+        self.percent = 0;
+        self.wrote = false;
+        self.error = Some(error);
+        self.stick = StickKind::None;
     }
 
     pub fn click_install(&mut self) {

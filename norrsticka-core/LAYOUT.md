@@ -28,3 +28,5 @@ Jamforelse mot en verklig Windows-korning gors i CI pa en virtuell VHD. Tills de
 ## Karnan
 
 Farsk installation foljer Windows-sattets MBR, FatFs-exFAT och P2 hidden sectors, med etikett Norrsticka. Uppdatering behaller MBR, UUID och P1.
+
+P2 MBR-typ ar 0xEF, samma som gamla Norrdisk. Typ 0x16 far GRUB att underkanna partitionsposterna, sa den anvands inte. GPT ger NORREFI attributbit 62 och 63. P1 forblir basic data utan dolda bitar.

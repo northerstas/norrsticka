@@ -1,0 +1,189 @@
+# Build the new Norrsticka installer as CI artifacts only.
+# Does not replace Norrdisk.exe or Norrdisk.tar.xz.
+# Does not sign, tag, release, or bump the version.
+
+name: norrsticka
+
+on:
+  pull_request:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Norrsticka.tar.xz
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype-dev pkg-config \
+            libxkbcommon-dev libxkbcommon-x11-0 \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            xvfb exfatprogs xz-utils
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+
+      - name: Test core and window
+        env:
+          NORR_P2_XZ: ${{ github.workspace }}/payload/norr.disk.img.xz
+        run: |
+          mkdir -p payload
+          tar -xzf norrdisk/Norrdisk_src.tgz -C payload Norrdisk/Res/embedded/norr.disk.img.xz
+          mv payload/Norrdisk/Res/embedded/norr.disk.img.xz payload/norr.disk.img.xz
+          echo "56a26fc0755089061ab4a256e2f8ce35a275bd99144596db71319fd311152d20  payload/norr.disk.img.xz" | sha256sum -c -
+          (cd norrsticka-core && cargo test --locked)
+          (cd norrsticka-app && cargo test --locked)
+
+      - name: Build and pack
+        run: |
+          (cd norrsticka-app && cargo build --locked --release)
+          dest="${GITHUB_WORKSPACE}/dist/norrsticka-linux"
+          mkdir -p "$dest/Norrsticka"
+          cp norrsticka-app/target/release/norrsticka "$dest/Norrsticka/Norrsticka"
+          cp -a norrsticka-app/licenses "$dest/Norrsticka/licenses"
+          tar -C "$dest" -cJf "$dest/Norrsticka.tar.xz" Norrsticka
+          (
+            cd "$dest"
+            sha256sum Norrsticka.tar.xz > SHA256SUMS
+          )
+
+      - name: Upload Norrsticka.tar.xz
+        uses: actions/upload-artifact@v4
+        with:
+          name: Norrsticka-linux
+          path: |
+            dist/norrsticka-linux/Norrsticka.tar.xz
+            dist/norrsticka-linux/SHA256SUMS
+          if-no-files-found: error
+
+  windows:
+    name: Norrsticka.exe
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+
+      - name: Test and build
+        working-directory: norrsticka-app
+        run: |
+          cargo test --locked
+          cargo build --locked --release
+          cargo build --locked --release --features vhd-test --bin norrsticka-vhd-test
+
+      - name: Install and update a virtual disk
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-app\target\release\norrsticka.exe"
+          $testExe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-app\target\release\norrsticka-vhd-test.exe"
+          $work = Join-Path $env:RUNNER_TEMP "norrsticka-vhd"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $vhd = Join-Path $work "backend.vhd"
+          @"
+          create vdisk file="$vhd" maximum=4096 type=expandable
+          attach vdisk
+          "@ | diskpart | Out-Host
+          Start-Sleep -Seconds 2
+          $img = Get-DiskImage -ImagePath $vhd
+          if (-not $img.Attached) { throw "VHD not attached" }
+          $num = $img.Number
+          Write-Host "VHD disk $num"
+          if ($num -eq 0) { throw "refusing disk 0" }
+          $disk = Get-Disk -Number $num
+          Write-Host "VHD bus $($disk.BusType) size $($disk.Size) offline=$($disk.IsOffline) readonly=$($disk.IsReadOnly) status=$($disk.OperationalStatus)"
+          @"
+          select disk $num
+          attributes disk clear readonly
+          online disk
+          "@ | diskpart | Out-Host
+          $disk = Get-Disk -Number $num
+          Write-Host "VHD after online offline=$($disk.IsOffline) readonly=$($disk.IsReadOnly) status=$($disk.OperationalStatus)"
+          Get-Partition -DiskNumber $num -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-Host
+          $drive = "\\.\PhysicalDrive$num"
+          $refuse0 = Start-Process -FilePath $exe -ArgumentList @("install","\\.\PhysicalDrive0","--yes","--allow-virtual","--lang","en") -Wait -PassThru -NoNewWindow
+          if ($refuse0.ExitCode -eq 0) { throw "PhysicalDrive0 was accepted" }
+          $refuseVhd = Start-Process -FilePath $exe -ArgumentList @("install",$drive,"--yes","--allow-virtual","--lang","en") -Wait -PassThru -NoNewWindow
+          if ($refuseVhd.ExitCode -eq 0) { throw "shipped Norrsticka.exe accepted a non-USB disk" }
+          $env:NORR_DIAG = "1"
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          & $testExe install $drive
+          $sw.Stop()
+          Write-Host "timing backend VHD install $($sw.ElapsedMilliseconds) ms"
+          if ($LASTEXITCODE -ne 0) { throw "backend install failed $LASTEXITCODE" }
+          Update-Disk -Number $num
+          Start-Sleep -Seconds 2
+          Write-Host "Get-Partition after MBR install"
+          Get-Partition -DiskNumber $num | Format-Table -AutoSize PartitionNumber, DriveLetter, Type, Size, GptType, MbrType, IsHidden, NoDefaultDriveLetter | Out-Host
+          Write-Host "Get-Volume after MBR install"
+          Get-Partition -DiskNumber $num | ForEach-Object {
+            $vol = $_ | Get-Volume -ErrorAction SilentlyContinue
+            Write-Host ("part {0} letter=[{1}] label=[{2}] fs={3}" -f $_.PartitionNumber, $_.DriveLetter, $vol.FileSystemLabel, $vol.FileSystem)
+          }
+          Get-Volume | Where-Object { $_.DriveLetter } | Format-Table -AutoSize DriveLetter, FileSystemLabel, FileSystem, DriveType | Out-Host
+          $p2 = Get-Partition -DiskNumber $num -PartitionNumber 2 -ErrorAction SilentlyContinue
+          if ($p2) {
+            Write-Host "P2 drive letter after MBR install: [$($p2.DriveLetter)] type=$($p2.MbrType) hidden=$($p2.IsHidden)"
+          } else {
+            Write-Host "P2 partition not listed after MBR install"
+          }
+          $part = Get-Partition -DiskNumber $num -PartitionNumber 1
+          if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
+          $letter = (Get-Partition -DiskNumber $num -PartitionNumber 1).DriveLetter
+          if (-not $letter) { throw "P1 has no drive letter" }
+          Set-Content -Path "${letter}:\norr-marker.txt" -Value "keep-me" -Encoding ascii
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          & $testExe update $drive
+          $sw.Stop()
+          Write-Host "timing backend VHD update $($sw.ElapsedMilliseconds) ms"
+          if ($LASTEXITCODE -ne 0) { throw "backend update failed $LASTEXITCODE" }
+          if (-not (Test-Path "${letter}:\norr-marker.txt")) { throw "backend update erased P1 marker" }
+          Write-Host "Get-Partition after MBR update"
+          Get-Partition -DiskNumber $num | Format-Table -AutoSize PartitionNumber, DriveLetter, Type, MbrType, IsHidden, NoDefaultDriveLetter | Out-Host
+          $p2u = Get-Partition -DiskNumber $num -PartitionNumber 2 -ErrorAction SilentlyContinue
+          if ($p2u) { Write-Host "P2 drive letter after MBR update: [$($p2u.DriveLetter)]" }
+          $probe = [System.IO.File]::Open("\\.\PhysicalDrive$num", [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+          try {
+            $mbr = New-Object byte[] 512
+            [void]$probe.Read($mbr, 0, 512)
+          } finally { $probe.Close() }
+          if ($mbr[510] -ne 0x55 -or $mbr[511] -ne 0xAA) { throw "backend image has no MBR signature" }
+          @"
+          select vdisk file="$vhd"
+          detach vdisk
+          "@ | diskpart | Out-Host
+
+      - name: Pack artifact
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:GITHUB_WORKSPACE "dist\norrsticka-windows"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item "norrsticka-app\target\release\norrsticka.exe" (Join-Path $dest "Norrsticka.exe") -Force
+          $hash = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $dest "Norrsticka.exe")).Hash.ToLowerInvariant()
+          [System.IO.File]::WriteAllText((Join-Path $dest "SHA256SUMS"), "$hash  Norrsticka.exe`n")
+
+      - name: Upload Norrsticka.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Norrsticka-windows
+          path: |
+            dist/norrsticka-windows/Norrsticka.exe
+            dist/norrsticka-windows/SHA256SUMS
+          if-no-files-found: error

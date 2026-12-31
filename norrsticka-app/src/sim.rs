@@ -36,19 +36,62 @@ impl SimulatedBackend {
         }
     }
 
-    pub fn screenshot_sticks() -> Self {
+    pub fn empty() -> Self {
+        Self {
+            sticks: Vec::new(),
+            job: None,
+            last: Progress::Idle,
+        }
+    }
+
+    pub fn one_empty_stick() -> Self {
         Self {
             sticks: vec![SimStick {
                 device: Device {
-                    id: "sim-generic-64".into(),
-                    name: "Generic USB Mass Storage Device 3.0".into(),
-                    size_label: "64 GB".into(),
+                    id: "sim-new-32".into(),
+                    name: "Kingston DataTraveler (E:) · 32 GB".into(),
+                    size_label: "32 GB".into(),
                 },
-                kind: StickKind::Installed {
-                    version: StickVersion::Semver("1.0.0".into()),
-                },
+                kind: StickKind::Empty,
                 fail: None,
             }],
+            job: None,
+            last: Progress::Idle,
+        }
+    }
+
+    pub fn remove_all(&mut self) {
+        self.sticks.clear();
+    }
+
+    pub fn last_mode(&self) -> Option<InstallMode> {
+        self.job.as_ref().map(|j| j.mode)
+    }
+
+    pub fn screenshot_sticks() -> Self {
+        Self {
+            sticks: vec![
+                SimStick {
+                    device: Device {
+                        id: "sim-generic-64".into(),
+                        name: "SanDisk Extreme (E:) · 250 GB · Norrsticka".into(),
+                        size_label: "250 GB".into(),
+                    },
+                    kind: StickKind::Installed {
+                        version: StickVersion::Semver("1.0.0".into()),
+                    },
+                    fail: None,
+                },
+                SimStick {
+                    device: Device {
+                        id: "sim-new-32".into(),
+                        name: "SanDisk".into(),
+                        size_label: "250 GB".into(),
+                    },
+                    kind: StickKind::Empty,
+                    fail: None,
+                },
+            ],
             job: None,
             last: Progress::Idle,
         }
@@ -111,12 +154,13 @@ impl InstallerBackend for SimulatedBackend {
         self.sticks.iter().map(|s| s.device.clone()).collect()
     }
 
-    fn inspect(&mut self, id: &str) -> StickKind {
-        self.sticks
+    fn inspect(&mut self, id: &str) -> Result<StickKind, InstallError> {
+        Ok(self
+            .sticks
             .iter()
             .find(|s| s.device.id == id)
             .map(|s| s.kind.clone())
-            .unwrap_or(StickKind::None)
+            .unwrap_or(StickKind::None))
     }
 
     fn start_install(&mut self, id: &str, mode: InstallMode) -> Result<(), InstallError> {
@@ -228,9 +272,9 @@ mod tests {
             }
         }
         match backend.inspect("sim-generic-64") {
-            StickKind::Installed {
+            Ok(StickKind::Installed {
                 version: StickVersion::Semver(v),
-            } => assert_eq!(v, crate::version()),
+            }) => assert_eq!(v, crate::version()),
             other => panic!("expected installed current version, got {other:?}"),
         }
         let _ = fs::metadata(".");
@@ -251,9 +295,9 @@ mod tests {
             other => panic!("expected busy before write, got {other:?}"),
         }
         match backend.inspect("sim-busy-64") {
-            StickKind::Installed {
+            Ok(StickKind::Installed {
                 version: StickVersion::Semver(v),
-            } => assert_eq!(v, "1.0.0"),
+            }) => assert_eq!(v, "1.0.0"),
             other => panic!("busy stick version should stay, got {other:?}"),
         }
     }

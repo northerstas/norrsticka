@@ -8,3 +8,5 @@ Lucide icons are under ISC, and the Feather-derived icons are under MIT.
 See Lucide-ISC-MIT.txt.
 
 THIRD_PARTY.txt lists the Rust crates and the license expression of each crate.
+The installer also uses norrsticka-core (GPL-3.0-or-later), sha2 (MIT OR Apache-2.0),
+libc (MIT OR Apache-2.0) and, on Windows, windows-sys (MIT OR Apache-2.0).

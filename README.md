@@ -57,7 +57,7 @@ Den föregående utgåvan hette r21. Stickor från den utgåvan, eller äldre, v
 
 ## Installationskärna för avbildsfiler
 
-Katalogen `norrsticka-core` innehåller en gemensam kärna som skriver Norrsticka till avbildsfiler. Den ersätter inte `Norrdisk.exe` eller `Norrdisk.tar.xz` i den här ändringen. Kärnan skriver inte till fysiska diskar eller USB-minnen.
+Katalogen `norrsticka-core` innehåller en gemensam kärna som skriver Norrsticka till avbildsfiler. Standardvägen skriver bara till avbildsfiler. Enhetsstödet i `norrsticka-app` öppnar en redan kontrollerad disk.
 
 Om avbilden redan har en giltig Norrsticka-layout behålls filerna på Norrsticka-partitionen. Annars skapas layouten på nytt. En uttrycklig ominstallation finns också.
 
@@ -67,7 +67,11 @@ Källkodsarkivet är `norrsticka-v1.0.1-src.tar.xz`. Se `NOTES.md` och `SOURCE_A
 
 ## Installationsfönster
 
-Ett nytt fönster för installation finns i `norrsticka-app`. Det är byggt med Slint och visar de godkända tillstånden. Enheter och förlopp är simulerade. Fönstret skriver inte till riktiga diskar eller USB-minnen. De släppta verktygen `Norrdisk.exe` och `Norrdisk.tar.xz` är oförändrade.
+Ett nytt fönster för installation finns i `norrsticka-app`. Det är byggt med Slint och visar de godkända tillstånden. Fönstret listar bara USB-minnen. Systemdisken och interna diskar visas inte och skrivs inte. Finns Norrsticka redan på stickan behålls filerna. Annars raderas stickan efter en varning.
+
+I Windows körs programmet som administratör. I Linux körs fönstret som vanlig användare, och skrivningen görs av en smal hjälpare via `pkexec`. Kommandona `list`, `install` och `update` kan köras med `sudo`.
+
+De släppta verktygen `Norrdisk.exe` och `Norrdisk.tar.xz` är oförändrade. De nya filerna `Norrsticka.exe` och `Norrsticka.tar.xz` byggs bara som CI-artefakter i den här ändringen.
 
 Bygg fönstret med Rust 1.96:
 
@@ -76,7 +80,7 @@ cd norrsticka-app
 cargo build --release
 ```
 
-Svenska är standardspråk. Flaggan byter till engelska.
+Svenska är standardspråk. Flaggan byter till engelska. Valet sparas.
 
 ## Licens
 
@@ -143,7 +147,7 @@ The previous release was called r21. Sticks from that release, or older, are sho
 
 ## Installer core for image files
 
-The `norrsticka-core` directory contains a shared core that writes Norrsticka to image files. It does not replace `Norrdisk.exe` or `Norrdisk.tar.xz` in this change. The core does not write to physical disks or USB sticks.
+The `norrsticka-core` directory contains a shared core that writes Norrsticka to image files. The default path writes image files only. Device support in `norrsticka-app` opens a disk that has already been checked.
 
 If the image already has a valid Norrsticka layout, files on the Norrsticka partition are kept. Otherwise the layout is created from scratch. An explicit reinstall is also available.
 
@@ -153,7 +157,11 @@ The source archive is `norrsticka-v1.0.1-src.tar.xz`. See `NOTES.md` and `SOURCE
 
 ## Installer window
 
-A new installer window is in `norrsticka-app`. It is built with Slint and shows the approved states. Devices and progress are simulated. The window does not write to real disks or USB sticks. The released tools `Norrdisk.exe` and `Norrdisk.tar.xz` are unchanged.
+A new installer window is in `norrsticka-app`. It is built with Slint and shows the approved states. The window lists USB sticks only. The system disk and internal disks are not shown and are not written. If Norrsticka is already on the stick, the files are kept. Otherwise the stick is erased after a warning.
+
+On Windows the program runs as administrator. On Linux the window runs as a normal user, and a narrow helper writes through `pkexec`. The commands `list`, `install` and `update` can be run with `sudo`.
+
+The released tools `Norrdisk.exe` and `Norrdisk.tar.xz` are unchanged. The new files `Norrsticka.exe` and `Norrsticka.tar.xz` are built only as CI artifacts in this change.
 
 Build the window with Rust 1.96:
 
@@ -162,7 +170,7 @@ cd norrsticka-app
 cargo build --release
 ```
 
-Swedish is the default language. The flag switches to English.
+Swedish is the default language. The flag switches to English. The choice is saved.
 
 ## License
 

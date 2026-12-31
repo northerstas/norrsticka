@@ -34,9 +34,9 @@ pub fn format_p1(img: &mut Image, layout: &Layout, progress: &mut dyn FnMut(u8))
 
     progress(10);
     write_upcase(img, b_data, bitmap_clusters, sz_au, ss)?;
-    progress(30);
+    progress(25);
     write_bitmap(img, b_data, szb_bit, bitmap_clusters + upcase_clusters + 1, ss)?;
-    progress(50);
+    progress(45);
     write_fat(
         img,
         b_fat,
@@ -76,15 +76,20 @@ pub fn format_p1(img: &mut Image, layout: &Layout, progress: &mut dyn FnMut(u8))
 fn write_upcase(img: &mut Image, b_data: u64, bitmap_clusters: u64, sz_au: u64, ss: u64) -> Result<()> {
     let start = b_data + sz_au * bitmap_clusters;
     let table = &UPCASE[..4104];
-    let mut off = 0usize;
-    let mut sect = start;
-    while off < table.len() {
-        let mut buf = vec![0u8; ss as usize];
-        let n = (table.len() - off).min(ss as usize);
-        buf[..n].copy_from_slice(&table[off..off + n]);
-        img.write_at(sect * ss, &buf)?;
-        off += n;
-        sect += 1;
+    let sectors = (table.len() as u64 + ss - 1) / ss;
+    let mut buf = vec![0u8; (sectors * ss) as usize];
+    buf[..table.len()].copy_from_slice(table);
+    write_all(img, start * ss, &buf)
+}
+
+const WRITE_CHUNK: usize = 2 * 1024 * 1024;
+
+fn write_all(img: &mut Image, offset: u64, data: &[u8]) -> Result<()> {
+    let mut at = 0usize;
+    while at < data.len() {
+        let n = (data.len() - at).min(WRITE_CHUNK);
+        img.write_at(offset + at as u64, &data[at..at + n])?;
+        at += n;
     }
     Ok(())
 }
@@ -97,28 +102,24 @@ fn write_bitmap(
     ss: u64,
 ) -> Result<()> {
     let nsect = (szb_bit as u64 + ss - 1) / ss;
+    let mut buf = vec![0u8; (nsect * ss) as usize];
     let mut remaining = used_clusters;
-    for i in 0..nsect {
-        let mut buf = vec![0u8; ss as usize];
-        for b in buf.iter_mut() {
-            if remaining >= 8 {
-                *b = 0xFF;
-                remaining -= 8;
-            } else if remaining > 0 {
-                let mut v = 0u8;
-                for bit in 0..remaining {
-                    v |= 1 << bit;
-                }
-                *b = v;
-                remaining = 0;
-                break;
-            } else {
-                break;
+    for b in buf.iter_mut() {
+        if remaining >= 8 {
+            *b = 0xFF;
+            remaining -= 8;
+        } else if remaining > 0 {
+            let mut v = 0u8;
+            for bit in 0..remaining {
+                v |= 1 << bit;
             }
+            *b = v;
+            remaining = 0;
+        } else {
+            break;
         }
-        img.write_at((b_data + i) * ss, &buf)?;
     }
-    Ok(())
+    write_all(img, b_data * ss, &buf)
 }
 
 fn write_fat(
@@ -134,9 +135,7 @@ fn write_fat(
     chains.push((2 + bitmap_clusters, upcase_clusters));
     chains.push((2 + bitmap_clusters + upcase_clusters, 1));
 
-    let entries_per_sec = (ss / 4) as u32;
-    let mut fat = vec![0u8; ss as usize];
-    let mut written_sec = 0u64;
+    let mut fat = vec![0u8; (sz_fat * ss) as usize];
     // FAT[0], FAT[1]
     fat[0..4].copy_from_slice(&0xFFFFFFF8u32.to_le_bytes());
     fat[4..8].copy_from_slice(&0xFFFFFFFFu32.to_le_bytes());
@@ -147,7 +146,7 @@ fn write_fat(
 
     let total_entries = 2 + bitmap_clusters + upcase_clusters + 1;
     while cl < total_entries {
-        let idx = (cl % entries_per_sec) as usize * 4;
+        let idx = cl as usize * 4;
         if left > 1 {
             fat[idx..idx + 4].copy_from_slice(&next.to_le_bytes());
             next += 1;
@@ -161,22 +160,9 @@ fn write_fat(
             }
         }
         cl += 1;
-        if cl % entries_per_sec == 0 {
-            img.write_at((b_fat + written_sec) * ss, &fat)?;
-            written_sec += 1;
-            fat.fill(0);
-        }
     }
-    if cl % entries_per_sec != 0 {
-        img.write_at((b_fat + written_sec) * ss, &fat)?;
-        written_sec += 1;
-    }
-    let zero = vec![0u8; ss as usize];
-    while written_sec < sz_fat {
-        img.write_at((b_fat + written_sec) * ss, &zero)?;
-        written_sec += 1;
-    }
-    Ok(())
+    // The rest of the FAT stays zero. Write the table in large chunks.
+    write_all(img, b_fat * ss, &fat)
 }
 
 fn write_root(
@@ -210,10 +196,7 @@ fn write_root(
     cluster[84..88].copy_from_slice(&(2 + bitmap_clusters as u32).to_le_bytes());
     cluster[88..96].copy_from_slice(&(upcase_bytes as u64).to_le_bytes());
 
-    for i in 0..sz_au {
-        let o = (i * ss) as usize;
-        img.write_at((sect + i) * ss, &cluster[o..o + ss as usize])?;
-    }
+    img.write_at(sect * ss, &cluster)?;
     Ok(())
 }
 
@@ -242,7 +225,7 @@ fn write_vbrs(
     sz_au: u64,
 ) -> Result<()> {
     for copy in 0..2u64 {
-        let mut sect = b_vol + copy * 12;
+        let sect = b_vol + copy * 12;
         let mut vbr = [0u8; 512];
         vbr[0..3].copy_from_slice(&[0xEB, 0x76, 0x90]);
         vbr[3..11].copy_from_slice(b"EXFAT   ");
@@ -270,32 +253,21 @@ fn write_vbrs(
                 sum = xsum32(b, sum);
             }
         }
-        img.write_at(sect * ss, &vbr)?;
-        sect += 1;
-
-        for _ in 1..9 {
-            let mut ext = [0u8; 512];
-            ext[510] = 0x55;
-            ext[511] = 0xAA;
-            for &b in &ext {
-                sum = xsum32(b, sum);
-            }
-            img.write_at(sect * ss, &ext)?;
-            sect += 1;
+        let mut boot = vec![0u8; 12 * ss as usize];
+        boot[..ss as usize].copy_from_slice(&vbr);
+        for i in 1..9 {
+            let o = i * ss as usize;
+            boot[o + 510] = 0x55;
+            boot[o + 511] = 0xAA;
         }
-        for _ in 9..11 {
-            let oem = [0u8; 512];
-            for &b in &oem {
-                sum = xsum32(b, sum);
-            }
-            img.write_at(sect * ss, &oem)?;
-            sect += 1;
+        for &b in &boot[ss as usize..11 * ss as usize] {
+            sum = xsum32(b, sum);
         }
-        let mut chk = [0u8; 512];
-        for i in (0..512).step_by(4) {
-            chk[i..i + 4].copy_from_slice(&sum.to_le_bytes());
+        let chk_at = 11 * ss as usize;
+        for i in (0..ss as usize).step_by(4) {
+            boot[chk_at + i..chk_at + i + 4].copy_from_slice(&sum.to_le_bytes());
         }
-        img.write_at(sect * ss, &chk)?;
+        img.write_at(sect * ss, &boot)?;
     }
     Ok(())
 }
