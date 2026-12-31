@@ -590,6 +590,59 @@ jobs:
           echo "timing Norrdisk linux loop fresh $(( $(date +%s%3N) - start )) ms"
           sudo losetup -d "$loop"
 
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Time core on the same runner
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends \
+            exfatprogs libfontconfig1-dev libfreetype-dev pkg-config \
+            libxkbcommon-dev libxkbcommon-x11-0 \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          mkdir -p payload
+          tar -xzf norrdisk/Norrdisk_src.tgz -C payload Norrdisk/Res/embedded/norr.disk.img.xz
+          mv payload/Norrdisk/Res/embedded/norr.disk.img.xz payload/norr.disk.img.xz
+          (cd norrsticka-core && cargo build --locked --release)
+          (cd norrsticka-app && cargo build --locked --release)
+          core=norrsticka-core/target/release/norrsticka-core
+          app=norrsticka-app/target/release/norrsticka
+          img="${RUNNER_TEMP}/core-same-4g.img"
+          truncate -s 4G "$img"
+          start=$(date +%s%3N)
+          "$core" install "$img" --payload payload/norr.disk.img.xz --fresh
+          echo "timing core linux image fresh $(( $(date +%s%3N) - start )) ms"
+          start=$(date +%s%3N)
+          "$core" install "$img" --payload payload/norr.disk.img.xz
+          echo "timing core linux image update $(( $(date +%s%3N) - start )) ms"
+          python3 - "$img" << 'PY'
+          import sys, time
+          path=sys.argv[1]
+          f=open(path,'rb'); mbr=f.read(512)
+          start=int.from_bytes(mbr[454:458],'little'); count=int.from_bytes(mbr[458:462],'little')
+          f.seek(start*512)
+          left=count*512
+          t=time.perf_counter()
+          while left:
+              b=f.read(min(left, 8*1024*1024))
+              if not b: raise SystemExit('short P1 read')
+              left-=len(b)
+          f.close()
+          print('timing plain P1 read linux image %d ms' % int((time.perf_counter()-t)*1000))
+          PY
+          loopimg="${RUNNER_TEMP}/core-same-loop.img"
+          truncate -s 4G "$loopimg"
+          loop=$(sudo losetup -f --show "$loopimg")
+          start=$(date +%s%3N)
+          sudo "$app" install "$loop" --yes --allow-virtual --lang en
+          echo "timing core linux loop fresh $(( $(date +%s%3N) - start )) ms"
+          start=$(date +%s%3N)
+          sudo "$app" update "$loop" --yes --allow-virtual --lang en
+          echo "timing core linux loop update $(( $(date +%s%3N) - start )) ms"
+          sudo losetup -d "$loop"
+
   checksums:
     name: SHA256SUMS
     needs: [windows, linux]
