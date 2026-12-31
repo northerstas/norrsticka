@@ -373,7 +373,20 @@ pub fn hide_norrefi(path: &Path) {
         return;
     };
     for _ in 0..20 {
-        let mut found = false;
+        let mut p2_seen = false;
+        for vol in volumes_on_disk(number) {
+            let Some((_, start)) = volume_extent(&vol) else {
+                continue;
+            };
+            if start != p2_offset {
+                continue;
+            }
+            p2_seen = true;
+        }
+        if !p2_seen {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            continue;
+        }
         for letter in b'A'..=b'Z' {
             let vol = format!("\\\\.\\{}:", letter as char);
             let Some((disk, start)) = volume_extent(&vol) else {
@@ -382,16 +395,12 @@ pub fn hide_norrefi(path: &Path) {
             if disk != number || start != p2_offset {
                 continue;
             }
-            found = true;
             let mount = format!("{}:\\", letter as char);
             delete_mount_point(&mount);
             remember_no_letter(letter as char);
             crate::logfile::write(&format!("removed NORREFI drive letter {mount}"));
         }
-        if found {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(150));
+        return;
     }
 }
 

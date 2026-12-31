@@ -113,6 +113,9 @@ fn update_boot(
         img,
         info.p1_start as u64 * SECTOR,
         info.p1_count as u64 * SECTOR,
+        progress,
+        10,
+        28,
     )?;
 
     report(progress, Stage::WriteP2, 30);
@@ -170,6 +173,9 @@ fn update_boot(
         img,
         info.p1_start as u64 * SECTOR,
         info.p1_count as u64 * SECTOR,
+        progress,
+        80,
+        96,
     )?;
     if p1_before != p1_after {
         return Err(Error::msg("P1 changed unexpectedly during update"));
@@ -178,19 +184,74 @@ fn update_boot(
     Ok(())
 }
 
-fn hash_range(img: &mut Image, offset: u64, len: u64) -> Result<String> {
+fn hash_range(
+    img: &mut Image,
+    offset: u64,
+    len: u64,
+    progress: &mut dyn ProgressSink,
+    pct_from: u8,
+    pct_to: u8,
+) -> Result<String> {
     use sha2::{Digest, Sha256};
+    use std::io::{Read, Seek, SeekFrom};
+    use std::sync::mpsc;
+    let stage = if pct_from < 40 {
+        Stage::Prepare
+    } else {
+        Stage::WriteMbr
+    };
+    // Read ahead on a cloned handle so hashing overlaps the next disk read.
+    // A failed read still refuses the update.
+    let sector = img.raw_sector().unwrap_or(1) as u64;
+    let mut reader = img.file().try_clone()?;
+    let (tx, rx) = mpsc::sync_channel::<Result<Vec<u8>>>(2);
+    let reader_thread = std::thread::spawn(move || {
+        let mut left = len;
+        let mut at = offset;
+        while left > 0 {
+            let n = left.min(8 * 1024 * 1024);
+            if at % sector != 0 || n % sector != 0 {
+                let _ = tx.send(Err(crate::error::Error::msg("P1 read is not sector aligned")));
+                break;
+            }
+            let mut buf = vec![0u8; n as usize];
+            let read = reader
+                .seek(SeekFrom::Start(at))
+                .and_then(|_| reader.read_exact(&mut buf).map(|_| buf));
+            let failed = read.is_err();
+            if tx.send(read.map_err(Into::into)).is_err() || failed {
+                break;
+            }
+            at += n;
+            left -= n;
+        }
+    });
     let mut hasher = Sha256::new();
-    let mut left = len;
-    let mut at = offset;
-    let mut buf = vec![0u8; 1024 * 1024];
-    while left > 0 {
-        let n = left.min(buf.len() as u64) as usize;
-        img.read_at(at, &mut buf[..n])?;
-        hasher.update(&buf[..n]);
-        at += n as u64;
-        left -= n as u64;
+    let mut done = 0u64;
+    let mut result = Ok(());
+    while done < len {
+        match rx.recv() {
+            Ok(Ok(buf)) => {
+                hasher.update(&buf);
+                done += buf.len() as u64;
+                if len > 0 {
+                    let span = (pct_to - pct_from) as u64;
+                    let pct = pct_from + ((done * span) / len) as u8;
+                    report(progress, stage, pct.min(pct_to));
+                }
+            }
+            Ok(Err(e)) => {
+                result = Err(e);
+                break;
+            }
+            Err(_) => {
+                result = Err(crate::error::Error::msg("P1 read stopped"));
+                break;
+            }
+        }
     }
+    let _ = reader_thread.join();
+    result?;
     Ok(crate::p2::hex(&hasher.finalize()))
 }
 

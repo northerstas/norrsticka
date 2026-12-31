@@ -123,7 +123,10 @@ jobs:
           $refuseVhd = Start-Process -FilePath $exe -ArgumentList @("install",$drive,"--yes","--allow-virtual","--lang","en") -Wait -PassThru -NoNewWindow
           if ($refuseVhd.ExitCode -eq 0) { throw "shipped Norrsticka.exe accepted a non-USB disk" }
           $env:NORR_DIAG = "1"
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
           & $testExe install $drive
+          $sw.Stop()
+          Write-Host "timing backend VHD install $($sw.ElapsedMilliseconds) ms"
           if ($LASTEXITCODE -ne 0) { throw "backend install failed $LASTEXITCODE" }
           Update-Disk -Number $num
           Start-Sleep -Seconds 2
@@ -146,7 +149,10 @@ jobs:
           $letter = (Get-Partition -DiskNumber $num -PartitionNumber 1).DriveLetter
           if (-not $letter) { throw "P1 has no drive letter" }
           Set-Content -Path "${letter}:\norr-marker.txt" -Value "keep-me" -Encoding ascii
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
           & $testExe update $drive
+          $sw.Stop()
+          Write-Host "timing backend VHD update $($sw.ElapsedMilliseconds) ms"
           if ($LASTEXITCODE -ne 0) { throw "backend update failed $LASTEXITCODE" }
           if (-not (Test-Path "${letter}:\norr-marker.txt")) { throw "backend update erased P1 marker" }
           Write-Host "Get-Partition after MBR update"

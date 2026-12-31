@@ -196,10 +196,7 @@ fn write_root(
     cluster[84..88].copy_from_slice(&(2 + bitmap_clusters as u32).to_le_bytes());
     cluster[88..96].copy_from_slice(&(upcase_bytes as u64).to_le_bytes());
 
-    for i in 0..sz_au {
-        let o = (i * ss) as usize;
-        img.write_at((sect + i) * ss, &cluster[o..o + ss as usize])?;
-    }
+    img.write_at(sect * ss, &cluster)?;
     Ok(())
 }
 
@@ -228,7 +225,7 @@ fn write_vbrs(
     sz_au: u64,
 ) -> Result<()> {
     for copy in 0..2u64 {
-        let mut sect = b_vol + copy * 12;
+        let sect = b_vol + copy * 12;
         let mut vbr = [0u8; 512];
         vbr[0..3].copy_from_slice(&[0xEB, 0x76, 0x90]);
         vbr[3..11].copy_from_slice(b"EXFAT   ");
@@ -256,32 +253,21 @@ fn write_vbrs(
                 sum = xsum32(b, sum);
             }
         }
-        img.write_at(sect * ss, &vbr)?;
-        sect += 1;
-
-        for _ in 1..9 {
-            let mut ext = [0u8; 512];
-            ext[510] = 0x55;
-            ext[511] = 0xAA;
-            for &b in &ext {
-                sum = xsum32(b, sum);
-            }
-            img.write_at(sect * ss, &ext)?;
-            sect += 1;
+        let mut boot = vec![0u8; 12 * ss as usize];
+        boot[..ss as usize].copy_from_slice(&vbr);
+        for i in 1..9 {
+            let o = i * ss as usize;
+            boot[o + 510] = 0x55;
+            boot[o + 511] = 0xAA;
         }
-        for _ in 9..11 {
-            let oem = [0u8; 512];
-            for &b in &oem {
-                sum = xsum32(b, sum);
-            }
-            img.write_at(sect * ss, &oem)?;
-            sect += 1;
+        for &b in &boot[ss as usize..11 * ss as usize] {
+            sum = xsum32(b, sum);
         }
-        let mut chk = [0u8; 512];
-        for i in (0..512).step_by(4) {
-            chk[i..i + 4].copy_from_slice(&sum.to_le_bytes());
+        let chk_at = 11 * ss as usize;
+        for i in (0..ss as usize).step_by(4) {
+            boot[chk_at + i..chk_at + i + 4].copy_from_slice(&sum.to_le_bytes());
         }
-        img.write_at(sect * ss, &chk)?;
+        img.write_at(sect * ss, &boot)?;
     }
     Ok(())
 }

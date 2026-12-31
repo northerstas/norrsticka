@@ -56,6 +56,10 @@ impl Image {
         &self.file
     }
 
+    pub fn raw_sector(&self) -> Option<u32> {
+        self.raw_sector
+    }
+
     pub fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<()> {
         if self.raw_sector.is_some() {
             return crate::aligned_io::read_aligned(&mut ImageSectors { img: self }, offset, buf);
@@ -95,10 +99,6 @@ impl Image {
     }
 
     pub fn flush(&mut self) -> Result<()> {
-        if let Err(e) = self.file.flush() {
-            diag_io("FlushFileBuffers", 0, 0, &e);
-            return Err(e.into());
-        }
         if let Err(e) = self.file.sync_all() {
             diag_io("sync_all", 0, 0, &e);
             return Err(e.into());

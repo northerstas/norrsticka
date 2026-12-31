@@ -1,4 +1,4 @@
-use norrsticka_core::{inspect, install, InstallMode, InstallRequest, Progress, ProgressSink};
+use norrsticka_core::{inspect, install, InstallMode, InstallRequest, Progress, ProgressSink, Stage};
 use std::env;
 use std::path::PathBuf;
 use std::process;
@@ -74,9 +74,22 @@ fn cmd_install(args: &[String]) -> i32 {
         eprintln!("install needs --payload");
         return 2;
     };
-    struct Print;
+    struct Print {
+        last: Stage,
+        started: std::time::Instant,
+        stage_at: std::time::Instant,
+    }
     impl ProgressSink for Print {
         fn on_progress(&mut self, progress: Progress) {
+            if progress.stage != self.last {
+                eprintln!(
+                    "timing {:?} {} ms",
+                    self.last,
+                    self.stage_at.elapsed().as_millis()
+                );
+                self.last = progress.stage;
+                self.stage_at = std::time::Instant::now();
+            }
             eprintln!("progress {} {:?}", progress.percent, progress.stage);
         }
     }
@@ -96,8 +109,19 @@ fn cmd_install(args: &[String]) -> i32 {
         expected_serial: None,
         gpt,
     };
-    match install(req, &mut Print) {
+    let mut print = Print {
+        last: Stage::Inspect,
+        started: std::time::Instant::now(),
+        stage_at: std::time::Instant::now(),
+    };
+    match install(req, &mut print) {
         Ok(r) => {
+            eprintln!(
+                "timing {:?} {} ms",
+                print.last,
+                print.stage_at.elapsed().as_millis()
+            );
+            eprintln!("timing total {} ms", print.started.elapsed().as_millis());
             println!(
                 "ok updated={} p2_start={} cluster={}",
                 r.updated, r.layout.p2_start, r.layout.cluster_bytes

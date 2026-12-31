@@ -186,14 +186,84 @@ fn run_helper_install(
             wrote: false,
         };
     }
-    run_helper(
-        "install",
-        expected,
-        mode == InstallMode::Erase,
-        allow_virtual,
-    )?;
+    run_helper_install_stream(expected, mode, allow_virtual, progress)?;
     let mut p = progress.lock().unwrap();
     *p = Progress::Done;
+    Ok(())
+}
+
+fn run_helper_install_stream(
+    expected: &Identity,
+    mode: InstallMode,
+    allow_virtual: bool,
+    progress: &Arc<Mutex<Progress>>,
+) -> Result<(), InstallError> {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    let exe = std::env::current_exe().map_err(|_| InstallError::Helper)?;
+    let mut args = vec![
+        "pkexec".to_string(),
+        exe.to_string_lossy().to_string(),
+        "--helper".to_string(),
+        "install".to_string(),
+        "--path".to_string(),
+        expected.path.to_string_lossy().to_string(),
+        "--size".to_string(),
+        expected.size.to_string(),
+        "--serial".to_string(),
+        expected.serial.clone(),
+        "--model".to_string(),
+        expected.model.clone(),
+        "--location".to_string(),
+        expected.location.clone(),
+        "--fingerprint".to_string(),
+        expected.fingerprint.clone(),
+    ];
+    if mode == InstallMode::Erase {
+        args.push("--erase".into());
+    }
+    if allow_virtual {
+        args.push("--allow-virtual".into());
+    }
+    let mut child = Command::new(&args[0])
+        .args(&args[1..])
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|_| InstallError::Helper)?;
+    let stdout = child.stdout.take().ok_or(InstallError::Helper)?;
+    let mut text = String::new();
+    for line in BufReader::new(stdout).lines() {
+        let line = line.map_err(|_| InstallError::Helper)?;
+        if let Some(rest) = line.strip_prefix("progress ") {
+            if let Ok(percent) = rest.trim().parse::<u8>() {
+                let mut slot = progress.lock().unwrap();
+                let wrote = percent >= 15
+                    || matches!(*slot, Progress::Running { wrote: true, .. });
+                *slot = Progress::Running {
+                    percent: percent.min(99),
+                    wrote,
+                };
+            }
+        }
+        text.push_str(&line);
+        text.push('\n');
+    }
+    let status = child.wait().map_err(|_| InstallError::Helper)?;
+    if !status.success() {
+        if text.contains("Busy") {
+            return Err(InstallError::Busy);
+        }
+        if text.contains("IdentityChanged") {
+            return Err(InstallError::IdentityChanged);
+        }
+        if text.contains("NotAllowed") {
+            return Err(InstallError::NotAllowed);
+        }
+        if text.contains("Permission") {
+            return Err(InstallError::Permission);
+        }
+        return Err(InstallError::Failed);
+    }
     Ok(())
 }
 

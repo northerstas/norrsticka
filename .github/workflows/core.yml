@@ -47,7 +47,14 @@ jobs:
         run: |
           img="${RUNNER_TEMP}/core-4g.img"
           truncate -s 4G "$img"
+          start=$(date +%s%3N)
           cargo run --locked --release -- install "$img" --payload "$NORR_P2_XZ" --fresh
+          echo "timing core linux fresh $(( $(date +%s%3N) - start )) ms"
+          upd="${RUNNER_TEMP}/core-4g-update.img"
+          cp "$img" "$upd"
+          start=$(date +%s%3N)
+          cargo run --locked --release -- install "$upd" --payload "$NORR_P2_XZ"
+          echo "timing core linux update $(( $(date +%s%3N) - start )) ms"
           python3 - << 'PY'
           import os, struct, hashlib, subprocess, sys
           img = os.environ["RUNNER_TEMP"] + "/core-4g.img"
@@ -234,7 +241,10 @@ jobs:
             if ($disk.BusType -eq "USB") { throw "unexpected USB bus for VHD" }
             # Never touch disk 0.
             if ($num -eq 0) { throw "refusing disk 0" }
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
             $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/I","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+            $sw.Stop()
+            Write-Host "timing Norrdisk install $($s.Name) $($sw.ElapsedMilliseconds) ms"
             Write-Host "Norrdisk install exit $($p.ExitCode)"
             if ($p.ExitCode -ne 0) {
               if (Test-Path (Join-Path $env:RUNNER_TEMP "cli_log.txt")) { Get-Content (Join-Path $env:RUNNER_TEMP "cli_log.txt") | Out-Host }
@@ -339,14 +349,20 @@ jobs:
           $num = Get-VhdDiskNumber $vhd
           if ($num -eq 0) { throw "refusing disk 0" }
           $exe = Join-Path $env:RUNNER_TEMP "Norrdisk.exe"
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/I","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+          $sw.Stop()
+          Write-Host "timing Norrdisk install before update $($sw.ElapsedMilliseconds) ms"
           if ($p.ExitCode -ne 0) { throw "Norrdisk install before update failed" }
           $part = Get-Partition -DiskNumber $num -PartitionNumber 1
           if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
           $letter = (Get-Partition -DiskNumber $num -PartitionNumber 1).DriveLetter
           if (-not $letter) { throw "P1 has no drive letter" }
           Set-Content -Path "${letter}:\norr-marker.txt" -Value "keep-me" -Encoding ascii
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/U","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+          $sw.Stop()
+          Write-Host "timing Norrdisk update $($sw.ElapsedMilliseconds) ms"
           if ($p.ExitCode -ne 0) { throw "Norrdisk update failed" }
           if (-not (Test-Path "${letter}:\norr-marker.txt")) { throw "Windows update erased P1 marker" }
           $disk = Get-Disk -Number $num
@@ -374,7 +390,10 @@ jobs:
           $fs.SetLength($size)
           $fs.Close()
           $coreExe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-core\target\release\norrsticka-core.exe"
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
           & $coreExe install $core --payload (Join-Path $env:GITHUB_WORKSPACE "payload\norr.disk.img.xz") --fresh
+          $sw.Stop()
+          Write-Host "timing core image install $($sw.ElapsedMilliseconds) ms"
           if ($LASTEXITCODE -ne 0) { throw "core install before update failed" }
           $before = (Get-FileHash -Algorithm SHA256 -Path $core).Hash
           python -c @"
@@ -388,7 +407,10 @@ jobs:
               b=f.read(min(left, 8*1024*1024)); h.update(b); left-=len(b)
           f.close(); print(h.hexdigest())
           "@ $core | Tee-Object -Variable p1before
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
           & $coreExe install $core --payload (Join-Path $env:GITHUB_WORKSPACE "payload\norr.disk.img.xz")
+          $sw.Stop()
+          Write-Host "timing core image update $($sw.ElapsedMilliseconds) ms"
           if ($LASTEXITCODE -ne 0) { throw "core update failed" }
           python -c @"
           import hashlib, sys

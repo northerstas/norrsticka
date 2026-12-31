@@ -110,9 +110,35 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
             } else {
                 InstallMode::KeepFiles
             };
-            write_target(&now, &now, mode, allow_virtual, &progress)?;
-            println!("ok");
-            Ok(())
+            let worker_progress = progress.clone();
+            let worker = std::thread::spawn(move || {
+                write_target(&now, &now, mode, allow_virtual, &worker_progress)
+            });
+            let mut last = 255u8;
+            loop {
+                let snap = progress.lock().unwrap().clone();
+                match snap {
+                    Progress::Running { percent, .. } if percent != last => {
+                        println!("progress {percent}");
+                        let _ = std::io::Write::flush(&mut std::io::stdout());
+                        last = percent;
+                    }
+                    Progress::Done | Progress::Failed { .. } => break,
+                    _ => {}
+                }
+                if worker.is_finished() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            match worker.join() {
+                Ok(Ok(())) => {
+                    println!("ok");
+                    Ok(())
+                }
+                Ok(Err(err)) => Err(err),
+                Err(_) => Err(InstallError::Failed),
+            }
         }
         _ => Err(InstallError::Failed),
     }
