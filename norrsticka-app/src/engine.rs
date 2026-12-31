@@ -14,10 +14,6 @@ pub fn inspect_kind(path: &Path) -> Result<crate::backend::StickKind, InstallErr
     }
 }
 
-pub fn inspect_gpt(path: &Path) -> bool {
-    inspect_target(path).map(|info| info.valid && info.gpt).unwrap_or(false)
-}
-
 pub fn kind_from_info(info: &StickInfo) -> crate::backend::StickKind {
     if !info.valid {
         return crate::backend::StickKind::Empty;

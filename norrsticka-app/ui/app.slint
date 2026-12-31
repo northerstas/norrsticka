@@ -181,9 +181,6 @@ export component AppWindow inherits Window {
     in-out property <string> app-version: "2.0.0-dev";
     in-out property <string> display-version: "2.0.0-dev";
     in-out property <string> about-text;
-    in-out property <bool> gpt: false;
-    in-out property <bool> table-locked: false;
-    callback set-gpt(bool);
     in-out property <bool> english: false;
     in-out property <ViewState> view: idle;
     in-out property <DialogKind> dialog: none;
@@ -219,9 +216,9 @@ export component AppWindow inherits Window {
     title: "Norrsticka " + display-version;
     icon: @image-url("../windows/norr.ico");
     preferred-width: 440px;
-    preferred-height: 464px;
+    preferred-height: 432px;
     min-width: 440px;
-    min-height: 464px;
+    min-height: 432px;
     default-font-family: "Inter";
     background: Theme.colors.background;
     no-frame: false;
@@ -307,7 +304,7 @@ export component AppWindow inherits Window {
         y: 80px;
         width: 392px;
         height: 16px;
-        text: gpt ? (english ? "exFAT · GPT (UEFI only)" : "exFAT · GPT (endast UEFI)") : "exFAT · MBR";
+        text: "exFAT · MBR";
         color: Theme.colors.muted;
         font-size: 12px;
         horizontal-alignment: center;
@@ -402,88 +399,9 @@ export component AppWindow inherits Window {
         }
     }
 
-    table-row := Rectangle {
-        x: 24px;
-        y: 192px;
-        width: 392px;
-        height: 24px;
-        accessible-role: text;
-        accessible-label: table-locked ? (english ? "Changing the partition table requires Start over and erase" : "Byte av partitionstabell kräver Börja om och radera") : (english ? "Partition table" : "Partitionstabell");
-        HorizontalLayout {
-            alignment: center;
-            spacing: 24px;
-            Text {
-                text: english ? "Partition table" : "Partitionstabell";
-                color: table-locked ? Theme.colors.disabled-fg : Theme.colors.muted;
-                font-size: 14px;
-                vertical-alignment: center;
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Rectangle {
-                    width: 14px;
-                    height: 14px;
-                    border-radius: 7px;
-                    border-width: 1px;
-                    border-color: Theme.colors.muted;
-                    y: (parent.height - self.height) / 2;
-                    if !gpt: Rectangle {
-                        x: 3px;
-                        y: 3px;
-                        width: 8px;
-                        height: 8px;
-                        border-radius: 4px;
-                        background: table-locked ? Theme.colors.disabled-fg : Theme.colors.accent;
-                    }
-                }
-                Text {
-                    text: "MBR";
-                    color: table-locked ? Theme.colors.disabled-fg : Theme.colors.text;
-                    font-size: 14px;
-                    vertical-alignment: center;
-                }
-                TouchArea {
-                    enabled: controls-on && !table-locked;
-                    mouse-cursor: pointer;
-                    clicked => { root.set-gpt(false); }
-                }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Rectangle {
-                    width: 14px;
-                    height: 14px;
-                    border-radius: 7px;
-                    border-width: 1px;
-                    border-color: Theme.colors.muted;
-                    y: (parent.height - self.height) / 2;
-                    if gpt: Rectangle {
-                        x: 3px;
-                        y: 3px;
-                        width: 8px;
-                        height: 8px;
-                        border-radius: 4px;
-                        background: table-locked ? Theme.colors.disabled-fg : Theme.colors.accent;
-                    }
-                }
-                Text {
-                    text: "GPT";
-                    color: table-locked ? Theme.colors.disabled-fg : Theme.colors.text;
-                    font-size: 14px;
-                    vertical-alignment: center;
-                }
-                TouchArea {
-                    enabled: controls-on && !table-locked;
-                    mouse-cursor: pointer;
-                    clicked => { root.set-gpt(true); }
-                }
-            }
-        }
-    }
-
     card := Rectangle {
         x: 24px;
-        y: 228px;
+        y: 196px;
         width: 392px;
         height: 52px;
         border-radius: 12px;
@@ -538,7 +456,7 @@ export component AppWindow inherits Window {
 
     status-block := Rectangle {
         x: 24px;
-        y: 296px;
+        y: 264px;
         width: 392px;
         height: 40px;
         accessible-role: text;
@@ -646,7 +564,7 @@ export component AppWindow inherits Window {
 
     progress-bar := Rectangle {
         x: 24px;
-        y: 344px;
+        y: 312px;
         width: 392px;
         height: 8px;
         border-radius: 4px;
@@ -670,7 +588,7 @@ export component AppWindow inherits Window {
 
     install-btn := PrimaryBtn {
         x: 24px;
-        y: 368px;
+        y: 336px;
         width: 392px;
         height: 44px;
         label: t-install;
@@ -682,7 +600,7 @@ export component AppWindow inherits Window {
 
     lang-btn := Rectangle {
         x: 200px;
-        y: 424px;
+        y: 392px;
         width: 40px;
         height: 24px;
         border-radius: 4px;

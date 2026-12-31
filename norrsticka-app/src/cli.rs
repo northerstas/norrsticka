@@ -1,7 +1,7 @@
 //! Command line: list, install, update. Virtual disks need --allow-virtual.
 
 use crate::backend::{InstallError, InstallMode, Progress};
-use crate::engine::{current_identity, inspect_kind, write_target_table};
+use crate::engine::{current_identity, inspect_kind, write_target};
 use crate::messages::error_text;
 use crate::target::{allow_write, size_label};
 use std::io::{self, Write};
@@ -12,13 +12,12 @@ pub fn run(args: &[String]) -> i32 {
     let english = args.iter().any(|a| a == "--lang=en")
         || args.windows(2).any(|w| w[0] == "--lang" && w[1] == "en");
     let allow_virtual = args.iter().any(|a| a == "--allow-virtual");
-    let gpt = args.iter().any(|a| a == "--gpt");
     let yes = args.iter().any(|a| a == "--yes" || a == "-y");
     let cmd = args.iter().find(|a| !a.starts_with('-')).map(|s| s.as_str());
     match cmd {
         Some("list") => cmd_list(allow_virtual, english),
-        Some("install") => cmd_write(args, InstallMode::Erase, allow_virtual, gpt, yes, english),
-        Some("update") => cmd_write(args, InstallMode::KeepFiles, allow_virtual, gpt, yes, english),
+        Some("install") => cmd_write(args, InstallMode::Erase, allow_virtual, yes, english),
+        Some("update") => cmd_write(args, InstallMode::KeepFiles, allow_virtual, yes, english),
         _ => {
             eprintln!("usage: norrsticka list|install|update [DEVICE] [--yes] [--allow-virtual] [--lang sv|en]");
             2
@@ -55,7 +54,6 @@ fn cmd_write(
     args: &[String],
     mode: InstallMode,
     allow_virtual: bool,
-    gpt: bool,
     yes: bool,
     english: bool,
 ) -> i32 {
@@ -99,7 +97,7 @@ fn cmd_write(
         }
     }
     let progress = Arc::new(Mutex::new(Progress::Idle));
-    match write_target_table(&id, &id, mode, allow_virtual, &progress, gpt) {
+    match write_target(&id, &id, mode, allow_virtual, &progress) {
         Ok(()) => {
             if english {
                 println!("Done.");

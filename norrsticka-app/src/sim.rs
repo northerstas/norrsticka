@@ -163,7 +163,7 @@ impl InstallerBackend for SimulatedBackend {
             .unwrap_or(StickKind::None))
     }
 
-    fn start_install(&mut self, id: &str, mode: InstallMode, _gpt: bool) -> Result<(), InstallError> {
+    fn start_install(&mut self, id: &str, mode: InstallMode) -> Result<(), InstallError> {
         let stick = self
             .sticks
             .iter()
@@ -262,7 +262,7 @@ mod tests {
         let devices = backend.list_devices();
         assert!(!devices.is_empty());
         assert!(backend
-            .start_install("sim-generic-64", InstallMode::KeepFiles, false)
+            .start_install("sim-generic-64", InstallMode::KeepFiles)
             .is_ok());
         loop {
             match backend.poll_progress() {
@@ -284,7 +284,7 @@ mod tests {
     fn busy_stick_fails_before_write() {
         let mut backend = SimulatedBackend::new();
         let err = backend
-            .start_install("sim-busy-64", InstallMode::KeepFiles, false)
+            .start_install("sim-busy-64", InstallMode::KeepFiles)
             .unwrap_err();
         assert_eq!(err, InstallError::Busy);
         match backend.poll_progress() {

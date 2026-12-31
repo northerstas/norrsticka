@@ -1,7 +1,7 @@
 //! Elevated helper. Re-validates the target itself before writing.
 
 use crate::backend::{InstallError, InstallMode, Progress};
-use crate::engine::{current_identity, write_target_table};
+use crate::engine::{current_identity, write_target};
 use crate::target::Identity;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -31,7 +31,6 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
     let mut fingerprint = None;
     let mut erase = false;
     let mut allow_virtual = false;
-    let mut gpt = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -62,7 +61,6 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
             }
             "--erase" => erase = true,
             "--allow-virtual" => allow_virtual = true,
-            "--gpt" => gpt = true,
             other => {
                 eprintln!("unexpected helper argument {other}");
                 return Err(InstallError::Failed);
@@ -112,7 +110,7 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
             } else {
                 InstallMode::KeepFiles
             };
-            write_target_table(&now, &now, mode, allow_virtual, &progress, gpt)?;
+            write_target(&now, &now, mode, allow_virtual, &progress)?;
             println!("ok");
             Ok(())
         }

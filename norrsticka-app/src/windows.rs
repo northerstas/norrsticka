@@ -288,11 +288,9 @@ pub fn prepare_write(id: &Identity) -> Result<Vec<std::fs::File>, InstallError> 
     }
     let number = drive_number(&id.path).ok_or(InstallError::NotAllowed)?;
     let mut locked = Vec::new();
-    for letter in b'A'..=b'Z' {
-        let vol = format!("\\\\.\\{}:", letter as char);
-        if disk_number_of_volume(&vol) != Some(number) {
-            continue;
-        }
+    // P2 can be mounted with no drive letter. Lock every volume on this disk,
+    // including those found only by volume GUID.
+    for vol in volumes_on_disk(number) {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -313,6 +311,56 @@ pub fn prepare_write(id: &Identity) -> Result<Vec<std::fs::File>, InstallError> 
         locked.push(file);
     }
     Ok(locked)
+}
+
+fn volumes_on_disk(number: u32) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut name = [0u16; 260];
+    let handle = unsafe { FindFirstVolumeW(name.as_mut_ptr(), name.len() as u32) };
+    if handle as isize == -1 {
+        for letter in b'A'..=b'Z' {
+            let vol = format!("\\\\.\\{}:", letter as char);
+            if disk_number_of_volume(&vol) == Some(number) {
+                out.push(vol);
+            }
+        }
+        return out;
+    }
+    loop {
+        let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+        let guid = String::from_utf16_lossy(&name[..end]);
+        let vol = volume_device_path(&guid);
+        if volume_disk_numbers(&vol)
+            .map(|disks| disks.contains(&number))
+            .unwrap_or(false)
+        {
+            out.push(vol);
+        }
+        name.fill(0);
+        if unsafe { FindNextVolumeW(handle, name.as_mut_ptr(), name.len() as u32) } == 0 {
+            break;
+        }
+    }
+    unsafe {
+        FindVolumeClose(handle);
+    }
+    out
+}
+
+fn volume_device_path(guid_name: &str) -> String {
+    let trimmed = guid_name.trim_end_matches('\\');
+    if let Some(rest) = trimmed.strip_prefix("\\\\?\\") {
+        format!("\\\\.\\{rest}")
+    } else {
+        trimmed.to_string()
+    }
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn FindFirstVolumeW(name: *mut u16, len: u32) -> *mut std::ffi::c_void;
+    fn FindNextVolumeW(handle: *mut std::ffi::c_void, name: *mut u16, len: u32) -> i32;
+    fn FindVolumeClose(handle: *mut std::ffi::c_void) -> i32;
 }
 
 /// Remove a drive letter from NORREFI and record a mount-manager no-letter hint.

@@ -25,8 +25,7 @@ pub fn refresh_devices(
         if devices.iter().any(|d| d.id == id) {
             match backend.inspect(&id) {
                 Ok(stick) => {
-                    let gpt = backend.table_gpt(&id);
-                    model.refresh_table(Some((id, stick, gpt)));
+                    model.refresh(Some((id, stick)));
                 }
                 Err(err) => {
                     show_error(model, &err);
@@ -50,8 +49,7 @@ pub fn refresh_devices(
 pub fn select_device(model: &mut Model, backend: &mut dyn InstallerBackend, id: &str) {
     match backend.inspect(id) {
         Ok(stick) => {
-            let gpt = backend.table_gpt(id);
-            model.select_device_table(id.to_string(), stick, gpt);
+            model.select_device(id.to_string(), stick);
         }
         Err(err) => {
             show_error(model, &err);
@@ -138,7 +136,7 @@ pub fn start_install(
         show_error(model, &InstallError::Removed);
         return Err(InstallError::Removed);
     }
-    match backend.start_install(&id, mode, model.gpt) {
+    match backend.start_install(&id, mode) {
         Ok(()) => Ok(()),
         Err(err) => {
             show_error(model, &err);

@@ -1,7 +1,7 @@
 //! CI-only writer for a file-backed virtual disk. Not part of Norrsticka.exe.
 
 use norrsticka::backend::{InstallError, InstallMode, Progress};
-use norrsticka::engine::{current_identity, inspect_kind, write_target_table};
+use norrsticka::engine::{current_identity, inspect_kind, write_target};
 use norrsticka::target::allow_write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -13,25 +13,24 @@ fn main() {
         eprintln!("usage: norrsticka-vhd-test install|update \\\\.\\PhysicalDriveN");
         std::process::exit(2);
     };
-    let gpt = args.iter().any(|a| a == "--gpt");
     let mode = match cmd {
         "install" => InstallMode::Erase,
         "update" => InstallMode::KeepFiles,
         _ => {
-            eprintln!("usage: norrsticka-vhd-test install|update \\\\.\\PhysicalDriveN [--gpt]");
+            eprintln!("usage: norrsticka-vhd-test install|update \\\\.\\PhysicalDriveN");
             std::process::exit(2);
         }
     };
     #[cfg(windows)]
     probe_disk(device);
-    if let Err(err) = run(device, mode, gpt) {
+    if let Err(err) = run(device, mode) {
         eprintln!("vhd-test error {err:?}");
         std::process::exit(1);
     }
     println!("Done.");
 }
 
-fn run(device: &str, mode: InstallMode, gpt: bool) -> Result<(), InstallError> {
+fn run(device: &str, mode: InstallMode) -> Result<(), InstallError> {
     let path = PathBuf::from(device);
     let id = current_identity(&path).map_err(|err| {
         eprintln!("diag current_identity failed: {err:?}");
@@ -58,7 +57,7 @@ fn run(device: &str, mode: InstallMode, gpt: bool) -> Result<(), InstallError> {
         }
     }
     let progress = Arc::new(Mutex::new(Progress::Idle));
-    write_target_table(&id, &id, mode, true, &progress, gpt)
+    write_target(&id, &id, mode, true, &progress)
 }
 
 fn drive_is_zero(path: &std::path::Path) -> bool {
