@@ -40,30 +40,48 @@ impl Image {
     }
 
     pub fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<()> {
-        self.file.seek(SeekFrom::Start(offset))?;
-        self.file.read_exact(buf)?;
+        if let Err(e) = self.file.seek(SeekFrom::Start(offset)) {
+            diag_io("seek", offset, 0, &e);
+            return Err(e.into());
+        }
+        if let Err(e) = self.file.read_exact(buf) {
+            diag_io("ReadFile", offset, buf.len(), &e);
+            return Err(e.into());
+        }
         Ok(())
     }
 
     pub fn write_at(&mut self, offset: u64, buf: &[u8]) -> Result<()> {
-        self.file.seek(SeekFrom::Start(offset))?;
+        if let Err(e) = self.file.seek(SeekFrom::Start(offset)) {
+            diag_io("seek", offset, 0, &e);
+            return Err(e.into());
+        }
         if let Err(e) = self.file.write_all(buf) {
-            if std::env::var_os("NORR_DIAG").is_some() {
-                eprintln!(
-                    "diag WriteFile offset={offset} length={} failed: win32={} {e}",
-                    buf.len(),
-                    e.raw_os_error().unwrap_or(-1)
-                );
-            }
+            diag_io("WriteFile", offset, buf.len(), &e);
             return Err(e.into());
         }
         Ok(())
     }
 
     pub fn flush(&mut self) -> Result<()> {
-        self.file.flush()?;
-        self.file.sync_all()?;
+        if let Err(e) = self.file.flush() {
+            diag_io("FlushFileBuffers", 0, 0, &e);
+            return Err(e.into());
+        }
+        if let Err(e) = self.file.sync_all() {
+            diag_io("sync_all", 0, 0, &e);
+            return Err(e.into());
+        }
         Ok(())
+    }
+}
+
+fn diag_io(call: &str, offset: u64, length: usize, err: &std::io::Error) {
+    if std::env::var_os("NORR_DIAG").is_some() {
+        eprintln!(
+            "diag {call} offset={offset} length={length} failed: win32={} {err}",
+            err.raw_os_error().unwrap_or(-1)
+        );
     }
 }
 

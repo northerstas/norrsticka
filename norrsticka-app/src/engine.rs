@@ -65,6 +65,9 @@ pub fn write_target(
     }
     let progress_clone = progress.clone();
     let mut sink = move |pr: norrsticka_core::Progress| {
+        if std::env::var_os("NORR_DIAG").is_some() {
+            eprintln!("diag progress {} {:?}", pr.percent, pr.stage);
+        }
         let wrote = matches!(
             pr.stage,
             Stage::FormatP1 | Stage::WriteP2 | Stage::WriteMbr | Stage::Done
