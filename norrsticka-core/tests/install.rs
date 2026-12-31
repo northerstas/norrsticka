@@ -346,6 +346,109 @@ fn update_keeps_p1_file_mbr_uuid() {
     fsck_p1(&img);
 }
 
+fn p1_entry(path: &Path) -> (u8, u32, u32) {
+    let mut mbr = [0u8; 512];
+    File::open(path).unwrap().read_exact(&mut mbr).unwrap();
+    let start = u32::from_le_bytes(mbr[454..458].try_into().unwrap());
+    let count = u32::from_le_bytes(mbr[458..462].try_into().unwrap());
+    (mbr[450], start, count)
+}
+
+fn p1_boot_region(path: &Path) -> Vec<u8> {
+    let (off, _) = p1_offset_and_len(path);
+    let mut f = File::open(path).unwrap();
+    f.seek(SeekFrom::Start(off)).unwrap();
+    let mut boot = vec![0u8; 24 * 512];
+    f.read_exact(&mut boot).unwrap();
+    boot
+}
+
+#[test]
+fn update_keeps_p1_entry_and_exfat_boot_region() {
+    let img = scratch("update-boot-4g.img", 4 * 1024 * 1024 * 1024);
+    install(
+        InstallRequest {
+            image: &img,
+            payload_xz: &payload(),
+            allow_virtual: false,
+            mode: InstallMode::Fresh,
+            expected_size: None,
+            expected_model: None,
+            expected_serial: None,
+            gpt: false,
+        },
+        &mut (),
+    )
+    .unwrap();
+    let entry_before = p1_entry(&img);
+    let boot_before = p1_boot_region(&img);
+    assert_eq!(entry_before.0, 0x07);
+    let r = install(
+        InstallRequest {
+            image: &img,
+            payload_xz: &payload(),
+            allow_virtual: false,
+            mode: InstallMode::Auto,
+            expected_size: None,
+            expected_model: None,
+            expected_serial: None,
+            gpt: false,
+        },
+        &mut (),
+    )
+    .unwrap();
+    assert!(r.updated);
+    assert_eq!(p1_entry(&img), entry_before);
+    assert_eq!(p1_boot_region(&img), boot_before);
+}
+
+#[test]
+fn update_refuses_when_p1_boot_region_cannot_be_read() {
+    let img = scratch("update-short-boot.img", 4 * 1024 * 1024 * 1024);
+    install(
+        InstallRequest {
+            image: &img,
+            payload_xz: &payload(),
+            allow_virtual: false,
+            mode: InstallMode::Fresh,
+            expected_size: None,
+            expected_model: None,
+            expected_serial: None,
+            gpt: false,
+        },
+        &mut (),
+    )
+    .unwrap();
+    let (off, _) = p1_offset_and_len(&img);
+    // Keep the main boot sector so a later layout check can still see exFAT,
+    // but drop the backup boot and checksum sectors.
+    OpenOptions::new()
+        .write(true)
+        .open(&img)
+        .unwrap()
+        .set_len(off + 12 * 512)
+        .unwrap();
+    let err = install(
+        InstallRequest {
+            image: &img,
+            payload_xz: &payload(),
+            allow_virtual: false,
+            mode: InstallMode::UpdateOnly,
+            expected_size: None,
+            expected_model: None,
+            expected_serial: None,
+            gpt: false,
+        },
+        &mut (),
+    )
+    .unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("P1") || msg.contains("boot") || msg.contains("read") || msg.contains("refused"),
+        "{msg}"
+    );
+}
+
 #[test]
 fn explicit_fresh_rewrites() {
     let img = scratch("fresh-again.img", 512 * 1024 * 1024);

@@ -58,12 +58,9 @@ impl Image {
         self.size / crate::SECTOR
     }
 
+    #[cfg(windows)]
     pub fn file(&self) -> &File {
         &self.file
-    }
-
-    pub fn raw_sector(&self) -> Option<u32> {
-        self.raw_sector
     }
 
     pub fn seek_read(&mut self, offset: u64) -> Result<()> {

@@ -109,20 +109,25 @@ fn update_boot(
     let mut mbr = [0u8; 512];
     img.read_at(0, &mut mbr)?;
     let uuid = info.uuid;
-    let p1_before = hash_range(
-        img,
-        info.p1_start as u64 * SECTOR,
-        info.p1_count as u64 * SECTOR,
-        progress,
-        10,
-        28,
-    )?;
+    // Update does not hash all of P1. It records the P1 partition entry and the
+    // exFAT boot, backup, and checksum sectors. A failed read refuses the update.
+    let p1_before = read_p1_guard(img, info)?;
+    report(progress, Stage::Prepare, 28);
 
     report(progress, Stage::WriteP2, 30);
     let mut p2 = payload.to_vec();
     patch_hidden(&mut p2, info.p2_start);
-    img.write_at(info.p2_start as u64 * SECTOR, &p2)
-        .map_err(|e| Error::msg(format!("P2 update failed, P1 left unchanged: {e}")))?;
+    let p2_off = info.p2_start as u64 * SECTOR;
+    let chunk = 2 * 1024 * 1024;
+    let mut written = 0usize;
+    while written < p2.len() {
+        let n = (p2.len() - written).min(chunk);
+        img.write_at(p2_off + written as u64, &p2[written..written + n])
+            .map_err(|e| Error::msg(format!("P2 update failed, P1 left unchanged: {e}")))?;
+        written += n;
+        let pct = 30 + ((written as u64 * 49) / p2.len() as u64) as u8;
+        report(progress, Stage::WriteP2, pct.min(79));
+    }
 
     report(progress, Stage::WriteMbr, 80);
     if info.gpt {
@@ -169,139 +174,58 @@ fn update_boot(
             return Err(Error::msg("UUID changed unexpectedly during update"));
         }
     }
-    let p1_after = hash_range(
-        img,
-        info.p1_start as u64 * SECTOR,
-        info.p1_count as u64 * SECTOR,
-        progress,
-        80,
-        96,
-    )?;
+    report(progress, Stage::WriteMbr, 90);
+    let p1_after = read_p1_guard(img, info)?;
     if p1_before != p1_after {
         return Err(Error::msg("P1 changed unexpectedly during update"));
     }
+    report(progress, Stage::WriteMbr, 96);
     img.flush()?;
     Ok(())
 }
 
-fn hash_range(
-    img: &mut Image,
-    offset: u64,
-    len: u64,
-    progress: &mut dyn ProgressSink,
-    pct_from: u8,
-    pct_to: u8,
-) -> Result<String> {
+/// Main boot region is 12 sectors. The backup boot region is the next 12.
+const P1_BOOT_SECTORS: u64 = 24;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct P1Guard {
+    start: u32,
+    count: u32,
+    typ: u8,
+    boot_sha256: String,
+}
+
+fn read_p1_guard(img: &mut Image, info: &StickInfo) -> Result<P1Guard> {
     use sha2::{Digest, Sha256};
-    use std::io::{Read, Seek, SeekFrom};
-    use std::sync::mpsc;
-    let stage = if pct_from < 40 {
-        Stage::Prepare
+    let (start, count, typ) = if info.gpt {
+        let parts = crate::gpt::read_gpt(img)?
+            .ok_or_else(|| Error::msg("P1 partition entry could not be read"))?;
+        (parts.p1_start, parts.p1_count, 0x07)
     } else {
-        Stage::WriteMbr
+        let mut raw = [0u8; 512];
+        img.read_at(0, &mut raw)
+            .map_err(|_| Error::msg("P1 partition entry could not be read"))?;
+        let mbr = crate::mbr::Mbr::parse(raw);
+        let p1 = mbr.part(0);
+        if p1.typ != 0x07 {
+            return Err(Error::msg("P1 partition type is not 0x07"));
+        }
+        (p1.start, p1.count, p1.typ)
     };
-    // Read every P1 byte and keep SHA-256 of that content. A failed read, or a
-    // hash that differs after the write, refuses the update. The next chunk is
-    // read while the current chunk is hashed. No byte is skipped.
-    const CHUNK: usize = 8 * 1024 * 1024;
-    let sector = img.raw_sector().unwrap_or(1) as usize;
-    let mut reader = img.file().try_clone()?;
-    let (free_tx, free_rx) = mpsc::sync_channel::<AlignedChunk>(2);
-    let (full_tx, full_rx) = mpsc::sync_channel::<Result<AlignedChunk>>(2);
-    for _ in 0..2 {
-        free_tx
-            .send(AlignedChunk::new(CHUNK, sector))
-            .map_err(|_| crate::error::Error::msg("P1 read stopped"))?;
+    if start != info.p1_start || count != info.p1_count || start == 0 || count == 0 {
+        return Err(Error::msg("P1 partition entry changed"));
     }
-    let reader_thread = std::thread::spawn(move || {
-        let mut left = len;
-        let mut at = offset;
-        while left > 0 {
-            let n = left.min(CHUNK as u64) as usize;
-            let mut buf = match free_rx.recv() {
-                Ok(buf) => buf,
-                Err(_) => break,
-            };
-            if at % sector as u64 != 0 || n % sector != 0 {
-                let _ = full_tx.send(Err(crate::error::Error::msg("P1 read is not sector aligned")));
-                break;
-            }
-            buf.len = n;
-            let read = reader
-                .seek(SeekFrom::Start(at))
-                .and_then(|_| reader.read_exact(buf.bytes_mut()).map(|_| buf));
-            let failed = read.is_err();
-            if full_tx.send(read.map_err(Into::into)).is_err() || failed {
-                break;
-            }
-            at += n as u64;
-            left -= n as u64;
-        }
-    });
+    let mut boot = vec![0u8; (P1_BOOT_SECTORS * SECTOR) as usize];
+    img.read_at(start as u64 * SECTOR, &mut boot)
+        .map_err(|_| Error::msg("P1 boot region could not be read"))?;
     let mut hasher = Sha256::new();
-    let mut done = 0u64;
-    let mut last_pct = pct_from;
-    let mut result = Ok(());
-    while done < len {
-        match full_rx.recv() {
-            Ok(Ok(buf)) => {
-                hasher.update(buf.bytes());
-                done += buf.len as u64;
-                if len > 0 {
-                    let span = (pct_to - pct_from) as u64;
-                    let pct = (pct_from + ((done * span) / len) as u8).min(pct_to);
-                    if pct != last_pct {
-                        report(progress, stage, pct);
-                        last_pct = pct;
-                    }
-                }
-                let _ = free_tx.send(buf);
-            }
-            Ok(Err(e)) => {
-                result = Err(e);
-                break;
-            }
-            Err(_) => {
-                result = Err(crate::error::Error::msg("P1 read stopped"));
-                break;
-            }
-        }
-    }
-    drop(free_tx);
-    drop(full_rx);
-    let _ = reader_thread.join();
-    result?;
-    Ok(crate::p2::hex(&hasher.finalize()))
-}
-
-struct AlignedChunk {
-    storage: Vec<u8>,
-    start: usize,
-    len: usize,
-}
-
-impl AlignedChunk {
-    fn new(len: usize, align: usize) -> Self {
-        let align = align.max(1);
-        let storage = vec![0u8; len + align];
-        let addr = storage.as_ptr() as usize;
-        let start = (align - (addr % align)) % align;
-        Self {
-            storage,
-            start,
-            len,
-        }
-    }
-
-    fn bytes(&self) -> &[u8] {
-        &self.storage[self.start..self.start + self.len]
-    }
-
-    fn bytes_mut(&mut self) -> &mut [u8] {
-        let start = self.start;
-        let len = self.len;
-        &mut self.storage[start..start + len]
-    }
+    hasher.update(&boot);
+    Ok(P1Guard {
+        start,
+        count,
+        typ,
+        boot_sha256: crate::p2::hex(&hasher.finalize()),
+    })
 }
 
 fn fresh_install(
@@ -353,4 +277,84 @@ fn random_uuid() -> Result<[u8; 16]> {
     u[6] = (u[6] & 0x0F) | 0x40;
     u[8] = (u[8] & 0x3F) | 0x80;
     Ok(u)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::image::Image;
+    use std::fs::File;
+    use std::io::Write;
+
+    fn short_image(name: &str, bytes: u64) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join("norrsticka-core-unit");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        let mut f = File::create(&path).unwrap();
+        f.write_all(&vec![0u8; bytes as usize]).unwrap();
+        path
+    }
+
+    #[test]
+    fn p1_guard_refuses_when_boot_region_cannot_be_read() {
+        let path = short_image("short-boot.img", 2048 * 512 + 12 * 512);
+        let mut mbr = [0u8; 512];
+        mbr[450] = 0x07;
+        mbr[454..458].copy_from_slice(&2048u32.to_le_bytes());
+        mbr[458..462].copy_from_slice(&1000u32.to_le_bytes());
+        mbr[510] = 0x55;
+        mbr[511] = 0xAA;
+        {
+            let mut f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+            f.write_all(&mbr).unwrap();
+        }
+        let mut img = Image::open_rw(&path).unwrap();
+        let info = StickInfo {
+            valid: true,
+            version: crate::detect::VersionKind::Unknown,
+            version_raw: None,
+            p1_start: 2048,
+            p1_count: 1000,
+            p2_start: 3048,
+            p2_count: 65536,
+            reserved_bytes_after_p2: 0,
+            uuid: [0; 16],
+            label: None,
+            gpt: false,
+        };
+        let err = read_p1_guard(&mut img, &info).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("could not be read"), "{msg}");
+    }
+
+    #[test]
+    fn p1_guard_refuses_when_partition_type_is_not_exfat() {
+        let path = short_image("bad-type.img", 2048 * 512 + 24 * 512);
+        let mut mbr = [0u8; 512];
+        mbr[450] = 0x0C;
+        mbr[454..458].copy_from_slice(&2048u32.to_le_bytes());
+        mbr[458..462].copy_from_slice(&1000u32.to_le_bytes());
+        mbr[510] = 0x55;
+        mbr[511] = 0xAA;
+        {
+            let mut f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+            f.write_all(&mbr).unwrap();
+        }
+        let mut img = Image::open_rw(&path).unwrap();
+        let info = StickInfo {
+            valid: true,
+            version: crate::detect::VersionKind::Unknown,
+            version_raw: None,
+            p1_start: 2048,
+            p1_count: 1000,
+            p2_start: 3048,
+            p2_count: 65536,
+            reserved_bytes_after_p2: 0,
+            uuid: [0; 16],
+            label: None,
+            gpt: false,
+        };
+        let err = read_p1_guard(&mut img, &info).unwrap_err();
+        assert!(err.to_string().contains("P1"), "{}", err);
+    }
 }
