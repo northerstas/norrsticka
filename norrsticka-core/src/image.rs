@@ -6,6 +6,9 @@ use std::path::Path;
 pub struct Image {
     file: File,
     pub size: u64,
+    /// Set for a Windows raw PhysicalDrive handle. Reads and writes then go
+    /// through the sector-aligned I/O layer.
+    raw_sector: Option<u32>,
 }
 
 impl Image {
@@ -26,13 +29,23 @@ impl Image {
         if size < 512 {
             return Err(Error::msg("image is too small"));
         }
-        Ok(Self { file, size })
+        let raw_sector = raw_sector_size(&file, path)?;
+        Ok(Self {
+            file,
+            size,
+            raw_sector,
+        })
     }
 
     pub fn open_ro_target(path: &Path) -> Result<Self> {
         let file = open_target(path, false)?;
         let size = target_size(&file, path)?;
-        Ok(Self { file, size })
+        let raw_sector = raw_sector_size(&file, path)?;
+        Ok(Self {
+            file,
+            size,
+            raw_sector,
+        })
     }
 
     pub fn sectors(&self) -> u64 {
@@ -44,6 +57,20 @@ impl Image {
     }
 
     pub fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<()> {
+        if self.raw_sector.is_some() {
+            return crate::aligned_io::read_aligned(&mut ImageSectors { img: self }, offset, buf);
+        }
+        self.read_direct(offset, buf)
+    }
+
+    pub fn write_at(&mut self, offset: u64, buf: &[u8]) -> Result<()> {
+        if self.raw_sector.is_some() {
+            return crate::aligned_io::write_aligned(&mut ImageSectors { img: self }, offset, buf);
+        }
+        self.write_direct(offset, buf)
+    }
+
+    fn read_direct(&mut self, offset: u64, buf: &mut [u8]) -> Result<()> {
         if let Err(e) = self.file.seek(SeekFrom::Start(offset)) {
             diag_io("seek", offset, 0, &e);
             return Err(e.into());
@@ -55,7 +82,7 @@ impl Image {
         Ok(())
     }
 
-    pub fn write_at(&mut self, offset: u64, buf: &[u8]) -> Result<()> {
+    fn write_direct(&mut self, offset: u64, buf: &[u8]) -> Result<()> {
         if let Err(e) = self.file.seek(SeekFrom::Start(offset)) {
             diag_io("seek", offset, 0, &e);
             return Err(e.into());
@@ -78,6 +105,40 @@ impl Image {
         }
         Ok(())
     }
+}
+
+struct ImageSectors<'a> {
+    img: &'a mut Image,
+}
+
+impl crate::aligned_io::SectorIo for ImageSectors<'_> {
+    fn sector_size(&self) -> u64 {
+        self.img.raw_sector.unwrap_or(512) as u64
+    }
+
+    fn size(&self) -> u64 {
+        self.img.size
+    }
+
+    fn read_sectors(&mut self, offset: u64, buf: &mut [u8]) -> Result<()> {
+        self.img.read_direct(offset, buf)
+    }
+
+    fn write_sectors(&mut self, offset: u64, buf: &[u8]) -> Result<()> {
+        self.img.write_direct(offset, buf)
+    }
+}
+
+fn raw_sector_size(file: &File, path: &Path) -> Result<Option<u32>> {
+    #[cfg(windows)]
+    {
+        let lower = path.to_string_lossy().to_ascii_lowercase();
+        if lower.starts_with("\\\\.\\physicaldrive") {
+            return Ok(Some(drive_sector_size(file)?));
+        }
+    }
+    let _ = (file, path);
+    Ok(None)
 }
 
 fn diag_io(call: &str, offset: u64, length: usize, err: &std::io::Error) {
@@ -223,6 +284,50 @@ fn block_size(file: &File, path: &Path) -> Result<u64> {
         return Err(Error::msg("device length is invalid"));
     }
     Ok(info.length as u64)
+}
+
+#[cfg(windows)]
+fn drive_sector_size(file: &File) -> Result<u32> {
+    use std::os::windows::io::AsRawHandle;
+    // DISK_GEOMETRY_EX starts with DISK_GEOMETRY. BytesPerSector is the DWORD
+    // at offset 20. The IOCTL needs a buffer large enough for the geometry
+    // plus the partition information that follows it.
+    const IOCTL_DISK_GET_DRIVE_GEOMETRY_EX: u32 = 0x0007_00A0;
+    let mut buf = [0u8; 256];
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle() as _,
+            IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
+            std::ptr::null(),
+            0,
+            buf.as_mut_ptr() as *mut _,
+            buf.len() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        let e = std::io::Error::last_os_error();
+        if std::env::var_os("NORR_DIAG").is_some() {
+            eprintln!(
+                "diag IOCTL_DISK_GET_DRIVE_GEOMETRY_EX failed: win32={} {e}",
+                e.raw_os_error().unwrap_or(-1)
+            );
+        }
+        return Err(Error::from(e));
+    }
+    if returned < 24 {
+        return Err(Error::msg("drive geometry is too short"));
+    }
+    let sector = u32::from_le_bytes(buf[20..24].try_into().unwrap());
+    if sector < 512 || !sector.is_power_of_two() {
+        return Err(Error::msg(format!("logical sector size {sector} is invalid")));
+    }
+    if std::env::var_os("NORR_DIAG").is_some() {
+        eprintln!("diag IOCTL_DISK_GET_DRIVE_GEOMETRY_EX sector={sector}");
+    }
+    Ok(sector)
 }
 
 #[cfg(not(any(unix, windows)))]

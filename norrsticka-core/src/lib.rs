@@ -2,6 +2,7 @@
 //! The default install and inspect paths accept image files only.
 //! Device backends open a validated target through install_target and inspect_target.
 
+mod aligned_io;
 mod detect;
 mod device_guard;
 mod error;
