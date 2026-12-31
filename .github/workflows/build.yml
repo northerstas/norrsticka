@@ -577,13 +577,16 @@ jobs:
           sudo apt-get install -y --no-install-recommends gdisk xz-utils
           work="${RUNNER_TEMP}/norrdisk-time"
           mkdir -p "$work"
-          tar -xJf dist/Norrdisk.tar.xz -C "$work"
-          root=$(find "$work" -name Norrdisk.sh -printf '%h\n' | head -1)
+          archive=$(find dist -name Norrdisk.tar.xz -print -quit)
+          test -n "$archive"
+          tar -xJf "$archive" -C "$work"
+          launcher=$(find "$work" -name Norrdisk -type f -print -quit)
+          test -n "$launcher"
           img="${RUNNER_TEMP}/norrdisk-4g.img"
           truncate -s 4G "$img"
           loop=$(sudo losetup -f --show "$img")
           start=$(date +%s%3N)
-          sudo bash "$root/Norrdisk.sh" -i "$loop" -y --lang en
+          sudo bash "$launcher" -i "$loop" -y --lang en
           echo "timing Norrdisk linux loop fresh $(( $(date +%s%3N) - start )) ms"
           sudo losetup -d "$loop"
 
