@@ -551,6 +551,23 @@ jobs:
           )
           cat "$dest/SHA256SUMS"
 
+      - name: Time Norrdisk on a loop device
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get install -y --no-install-recommends util-linux gdisk xz-utils mount
+          work="${RUNNER_TEMP}/norrdisk-time"
+          mkdir -p "$work"
+          tar -xJf "${RUNNER_TEMP}/norrdisk-pack/Norrdisk.tar.xz" -C "$work"
+          root=$(find "$work" -name Norrdisk.sh -printf '%h\n' | head -1)
+          img="${RUNNER_TEMP}/norrdisk-4g.img"
+          truncate -s 4G "$img"
+          loop=$(losetup -f --show "$img")
+          start=$(date +%s%3N)
+          bash "$root/Norrdisk.sh" -i "$loop" -y --lang en
+          echo "timing Norrdisk linux loop fresh $(( $(date +%s%3N) - start )) ms"
+          losetup -d "$loop"
+
       - name: Upload Norrdisk.tar.xz
         uses: actions/upload-artifact@v4
         with:
