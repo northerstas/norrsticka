@@ -83,7 +83,7 @@ impl App {
     }
 
     fn apply(&self, ui: &AppWindow) {
-        ui.set_app_version(norrsticka::version().into());
+        ui.set_app_version(version().into());
         ui.set_display_version(version().into());
         ui.set_about_text(format!("Norrsticka {} {}", version(), norrsticka::commit()).into());
         ui.set_english(self.model.english);
