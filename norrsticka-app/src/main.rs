@@ -1,12 +1,17 @@
-use norrsticka::backend::{InstallError, InstallMode, InstallerBackend, Progress, StickKind};
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+use norrsticka::backend::{InstallError, InstallerBackend, Progress, StickKind};
 use norrsticka::flow::{Dialog, Model, ViewState as FlowView};
 use norrsticka::real::RealBackend;
+use norrsticka::session;
 use norrsticka::sim::SimulatedBackend;
-use norrsticka::{cli, helper, messages, payload, settings};
+use norrsticka::{cli, helper, hotplug, logfile, messages, payload, settings};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::env;
 use std::rc::Rc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 slint::include_modules!();
 
@@ -45,9 +50,10 @@ impl App {
         } else {
             Box::new(RealBackend::new(false))
         };
-        let devices = backend.list_devices();
         let mut model = Model::default();
         model.english = settings::load_english();
+        let mut devices = Vec::new();
+        session::refresh_devices(&mut model, backend.as_mut(), &mut devices);
         Self {
             model,
             backend,
@@ -55,11 +61,17 @@ impl App {
         }
     }
 
-    fn screenshot() -> Self {
-        let mut backend: Box<dyn InstallerBackend> = Box::new(SimulatedBackend::screenshot_sticks());
-        let devices = backend.list_devices();
+    fn screenshot(kind: &str) -> Self {
+        let mut backend: Box<dyn InstallerBackend> = if kind == "none" {
+            Box::new(SimulatedBackend::empty())
+        } else {
+            Box::new(SimulatedBackend::screenshot_sticks())
+        };
+        let mut model = Model::default();
+        let mut devices = Vec::new();
+        session::refresh_devices(&mut model, backend.as_mut(), &mut devices);
         Self {
-            model: Model::default(),
+            model,
             backend,
             devices,
         }
@@ -112,7 +124,18 @@ impl App {
     fn apply_screenshot_state(&mut self, state: &str, english: bool) {
         self.model.english = english;
         match state {
-            "00" => {}
+            "00" | "none" => {
+                self.model = Model {
+                    english,
+                    ..Model::default()
+                };
+                if state == "none" {
+                    self.devices.clear();
+                }
+            }
+            "auto" => {
+                session::refresh_devices(&mut self.model, self.backend.as_mut(), &mut self.devices);
+            }
             "01" => {
                 self.model.select_device(
                     "sim-generic-64".into(),
@@ -212,7 +235,7 @@ fn parse_gui_args() -> (Option<String>, Option<String>, bool, bool) {
             }
             "--help" => {
                 eprintln!("Norrsticka {}", version());
-                eprintln!("  --screenshot 00..06 --out FILE [--lang en]");
+                eprintln!("  --screenshot 00..06|none|auto --out FILE [--lang en]");
                 eprintln!("  list | install DEVICE | update DEVICE");
                 std::process::exit(0);
             }
@@ -225,6 +248,13 @@ fn parse_gui_args() -> (Option<String>, Option<String>, bool, bool) {
     (shot, out, english, simulate)
 }
 
+#[cfg(windows)]
+fn attach_parent_console() {
+    unsafe {
+        windows_sys::Win32::System::Console::AttachConsole(0xFFFF_FFFF);
+    }
+}
+
 fn main() {
     let raw: Vec<String> = env::args().skip(1).collect();
     if raw.first().map(|s| s.as_str()) == Some("--helper") {
@@ -233,10 +263,13 @@ fn main() {
     if raw.iter().any(|a| a == "list" || a == "install" || a == "update")
         && !raw.iter().any(|a| a == "--screenshot")
     {
+        #[cfg(windows)]
+        attach_parent_console();
         std::process::exit(cli::run(&raw));
     }
 
     if payload::check_embedded().is_err() {
+        logfile::write("embedded payload hash check failed");
         eprintln!("embedded payload hash check failed");
         std::process::exit(1);
     }
@@ -246,7 +279,7 @@ fn main() {
     let simulate = screenshot || simulate_flag;
     let ui = AppWindow::new().expect("window");
     let app = Rc::new(std::cell::RefCell::new(if screenshot {
-        App::screenshot()
+        App::screenshot(shot.as_deref().unwrap_or("00"))
     } else {
         App::new(simulate)
     }));
@@ -278,10 +311,8 @@ fn main() {
             let ui = ui_weak.unwrap();
             let mut app = app.borrow_mut();
             if let Some(dev) = app.devices.get(index as usize).cloned() {
-                match app.backend.inspect(&dev.id) {
-                    Ok(stick) => app.model.select_device(dev.id, stick),
-                    Err(err) => app.model.inspect_failed(err),
-                }
+                let App { model, backend, .. } = &mut *app;
+                session::select_device(model, backend.as_mut(), &dev.id);
             }
             app.apply(&ui);
             ui.invoke_focus_device();
@@ -290,46 +321,11 @@ fn main() {
     {
         let ui_weak = ui.as_weak();
         let app = app.clone();
-        ui.on_refresh_list(move || {
-            let ui = ui_weak.unwrap();
-            let mut app = app.borrow_mut();
-            app.devices = app.backend.list_devices();
-            let still = app.model.selected_id.clone().and_then(|id| {
-                if app.devices.iter().any(|d| d.id == id) {
-                    match app.backend.inspect(&id) {
-                        Ok(stick) => Some((id, stick)),
-                        Err(err) => {
-                            app.model.inspect_failed(err);
-                            None
-                        }
-                    }
-                } else {
-                    None
-                }
-            });
-            if app.model.view != FlowView::Error {
-                app.model.refresh(still);
-            }
-            app.apply(&ui);
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        let app = app.clone();
         ui.on_install_clicked(move || {
             let ui = ui_weak.unwrap();
             let mut app = app.borrow_mut();
-            if let Some(id) = app.model.selected_id.clone() {
-                match app.backend.inspect(&id) {
-                    Ok(stick) => app.model.stick = stick,
-                    Err(err) => {
-                        app.model.inspect_failed(err);
-                        app.apply(&ui);
-                        return;
-                    }
-                }
-            }
-            app.model.click_install();
+            let App { model, backend, .. } = &mut *app;
+            session::click_install(model, backend.as_mut());
             app.apply(&ui);
             if app.model.dialog != Dialog::None {
                 ui.invoke_open_dialog_focus();
@@ -370,77 +366,80 @@ fn main() {
         });
     }
 
-    let start_install = {
-        let ui_weak = ui.as_weak();
-        let app = app.clone();
-        move |mode: InstallMode| {
-            let ui = ui_weak.unwrap();
-            let mut app = app.borrow_mut();
-            let Some(id) = app.model.selected_id.clone() else {
-                return;
-            };
-            if app.devices.iter().all(|d| d.id != id) {
-                app.model.device_removed();
-                app.apply(&ui);
-                return;
-            }
-            match app.backend.start_install(&id, mode) {
-                Ok(()) => {
-                    app.apply(&ui);
-                    ui.invoke_focus_status();
-                }
-                Err(err) => {
-                    app.model.apply_progress(
-                        Progress::Failed {
-                            error: err,
-                            wrote: false,
-                        },
-                        version(),
-                    );
-                    app.apply(&ui);
-                }
-            }
-        }
-    };
     {
-        let start_install = start_install.clone();
         let ui_weak = ui.as_weak();
         let app = app.clone();
         ui.on_keep_files(move || {
             let ui = ui_weak.unwrap();
-            let mode = app.borrow_mut().model.confirm_keep();
-            app.borrow().apply(&ui);
-            if let Some(mode) = mode {
-                start_install(mode);
+            let mut app = app.borrow_mut();
+            let devices = app.devices.clone();
+            let App { model, backend, .. } = &mut *app;
+            let _ = session::keep_files(model, backend.as_mut(), &devices);
+            app.apply(&ui);
+            if app.model.view == FlowView::Installing {
+                ui.invoke_focus_status();
             }
         });
     }
     {
-        let start_install = start_install.clone();
         let ui_weak = ui.as_weak();
         let app = app.clone();
         ui.on_erase_install(move || {
             let ui = ui_weak.unwrap();
-            let mode = app.borrow_mut().model.confirm_erase();
-            app.borrow().apply(&ui);
-            if let Some(mode) = mode {
-                start_install(mode);
+            let mut app = app.borrow_mut();
+            let devices = app.devices.clone();
+            let App { model, backend, .. } = &mut *app;
+            let _ = session::erase_install(model, backend.as_mut(), &devices);
+            app.apply(&ui);
+            if app.model.view == FlowView::Installing {
+                ui.invoke_focus_status();
             }
         });
     }
 
+    let hotplug = if screenshot {
+        Arc::new(AtomicBool::new(false))
+    } else {
+        hotplug::start()
+    };
     let timer = slint::Timer::default();
     if !screenshot {
         let ui_weak = ui.as_weak();
         let app = app.clone();
+        let mut pending: Option<Instant> = None;
         timer.start(
             slint::TimerMode::Repeated,
             Duration::from_millis(80),
             move || {
                 let Some(ui) = ui_weak.upgrade() else { return };
                 let mut app = app.borrow_mut();
+                if hotplug.swap(false, Ordering::SeqCst) {
+                    pending = Some(Instant::now());
+                }
+                if let Some(at) = pending {
+                    if at.elapsed() >= Duration::from_millis(400) {
+                        pending = None;
+                        let App {
+                            model,
+                            backend,
+                            devices,
+                        } = &mut *app;
+                        session::refresh_devices(model, backend.as_mut(), devices);
+                        app.apply(&ui);
+                    }
+                }
                 if app.model.view != FlowView::Installing {
                     return;
+                }
+                if let Some(id) = app.model.selected_id.clone() {
+                    let still = app.backend.list_devices();
+                    if still.iter().all(|d| d.id != id) {
+                        logfile::write("device disappeared during write");
+                        app.model.device_removed();
+                        app.devices = still;
+                        app.apply(&ui);
+                        return;
+                    }
                 }
                 let progress = app.backend.poll_progress();
                 app.model.apply_progress(progress, version());

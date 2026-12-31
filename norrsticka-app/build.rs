@@ -48,12 +48,29 @@ fn main() {
     fs::write(out.join("norr.disk.img.xz"), bytes).unwrap();
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        embed_manifest::embed_manifest(
-            embed_manifest::new_manifest("Norrsticka.Installer").requested_execution_level(
-                embed_manifest::manifest::ExecutionLevel::RequireAdministrator,
-            ),
-        )
-        .expect("embed manifest");
+        let icon = manifest_dir.join("windows/norr.ico");
+        let manifest = manifest_dir.join("windows/norrsticka.manifest");
+        println!("cargo:rerun-if-changed={}", icon.display());
+        println!("cargo:rerun-if-changed={}", manifest.display());
+        let mut res = winres::WindowsResource::new();
+        if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+            res.set_windres_path("x86_64-w64-mingw32-windres");
+            res.set_ar_path("x86_64-w64-mingw32-ar");
+        }
+        res.set_icon(icon.to_str().unwrap());
+        res.set_manifest_file(manifest.to_str().unwrap());
+        res.set("ProductName", "Norrsticka");
+        res.set("FileDescription", "Norrsticka");
+        res.set("InternalName", "Norrsticka");
+        res.set("OriginalFilename", "Norrsticka.exe");
+        res.set("FileVersion", &version);
+        res.set("ProductVersion", &version);
+        res.compile().expect("embed Windows icon, manifest, and version");
+        // GNU ld drops an unreferenced static resource library. Link the object into the exe.
+        let resource_obj = PathBuf::from(env::var("OUT_DIR").unwrap()).join("resource.o");
+        if resource_obj.exists() {
+            println!("cargo:rustc-link-arg-bins={}", resource_obj.display());
+        }
     }
 }
 

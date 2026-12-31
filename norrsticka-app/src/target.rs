@@ -19,6 +19,10 @@ pub struct Identity {
     pub virtual_disk: bool,
     pub location: String,
     pub fingerprint: String,
+    /// Bus vendor string. Used only for the display name.
+    pub vendor: String,
+    /// Drive letters on Windows, or a volume label on Linux. Display only.
+    pub place: String,
 }
 
 impl Identity {
@@ -159,6 +163,8 @@ mod tests {
             virtual_disk: false,
             location: "usb-1".into(),
             fingerprint: String::new(),
+            vendor: String::new(),
+            place: String::new(),
         }
     }
 

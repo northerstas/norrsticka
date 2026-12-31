@@ -81,6 +81,8 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
         virtual_disk: false,
         location: location.unwrap_or_default(),
         fingerprint: fingerprint.unwrap_or_default(),
+        vendor: String::new(),
+        place: String::new(),
     };
     let now = current_identity(&path)?;
     crate::target::reverify(

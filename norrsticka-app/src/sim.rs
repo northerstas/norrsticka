@@ -36,13 +36,45 @@ impl SimulatedBackend {
         }
     }
 
+    pub fn empty() -> Self {
+        Self {
+            sticks: Vec::new(),
+            job: None,
+            last: Progress::Idle,
+        }
+    }
+
+    pub fn one_empty_stick() -> Self {
+        Self {
+            sticks: vec![SimStick {
+                device: Device {
+                    id: "sim-new-32".into(),
+                    name: "Kingston DataTraveler (E:) · 32 GB".into(),
+                    size_label: "32 GB".into(),
+                },
+                kind: StickKind::Empty,
+                fail: None,
+            }],
+            job: None,
+            last: Progress::Idle,
+        }
+    }
+
+    pub fn remove_all(&mut self) {
+        self.sticks.clear();
+    }
+
+    pub fn last_mode(&self) -> Option<InstallMode> {
+        self.job.as_ref().map(|j| j.mode)
+    }
+
     pub fn screenshot_sticks() -> Self {
         Self {
             sticks: vec![SimStick {
                 device: Device {
                     id: "sim-generic-64".into(),
-                    name: "Generic USB Mass Storage Device 3.0".into(),
-                    size_label: "64 GB".into(),
+                    name: "SanDisk Extreme (E:) · 250 GB · Norrsticka".into(),
+                    size_label: "250 GB".into(),
                 },
                 kind: StickKind::Installed {
                     version: StickVersion::Semver("1.0.0".into()),

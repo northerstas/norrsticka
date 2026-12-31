@@ -57,14 +57,26 @@ impl InstallerBackend for RealBackend {
         self.refresh_ids()
             .into_iter()
             .filter(|id| allow_write(id, self.allow_virtual).is_ok())
-            .map(|id| Device {
-                id: id.path.to_string_lossy().to_string(),
-                name: if id.model.is_empty() {
-                    id.path.to_string_lossy().to_string()
-                } else {
-                    id.model.clone()
-                },
-                size_label: size_label(id.size),
+            .map(|id| {
+                let norr = matches!(
+                    inspect_kind(id.path.as_path()),
+                    Ok(crate::backend::StickKind::Installed { .. })
+                ) || id.place.split(',').any(|p| p.trim().eq_ignore_ascii_case("Norrsticka"));
+                let label = if norr { "" } else { id.place.as_str() };
+                let place = if cfg!(windows) { id.place.as_str() } else { "" };
+                Device {
+                    id: id.path.to_string_lossy().to_string(),
+                    name: crate::names::display_name(
+                        &id.vendor,
+                        &id.model,
+                        &id.model,
+                        place,
+                        id.size,
+                        norr,
+                        label,
+                    ),
+                    size_label: size_label(id.size),
+                }
             })
             .collect()
     }

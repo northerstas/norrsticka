@@ -53,6 +53,8 @@ pub fn identity_for_path(path: &Path) -> Result<Identity, InstallError> {
             virtual_disk: false,
             location: String::new(),
             fingerprint: String::new(),
+            vendor: String::new(),
+            place: String::new(),
         });
     }
     let name = path
@@ -81,6 +83,7 @@ fn identity_for_block(name: &str) -> Option<Identity> {
         return None;
     }
     let size = read_u64(sys.join("size")).unwrap_or(0) * 512;
+    let vendor = read_trim(sys.join("device/vendor")).unwrap_or_default();
     let model = read_trim(sys.join("device/model")).unwrap_or_default();
     let serial = read_trim(sys.join("device/serial"))
         .or_else(|| read_trim(sys.join("device/wwid")))
@@ -113,7 +116,48 @@ fn identity_for_block(name: &str) -> Option<Identity> {
         virtual_disk: false,
         location,
         fingerprint,
+        vendor: if loop_dev { String::new() } else { vendor },
+        place: if loop_dev {
+            String::new()
+        } else {
+            linux_label(name)
+        },
     })
+}
+
+fn linux_label(name: &str) -> String {
+    let sys = PathBuf::from("/sys/block").join(name);
+    let mut labels = Vec::new();
+    if let Ok(entries) = fs::read_dir(&sys) {
+        for ent in entries.flatten() {
+            let part = ent.file_name().to_string_lossy().to_string();
+            if !part.starts_with(name) {
+                continue;
+            }
+            if let Some(label) = blkid_label(&format!("/dev/{part}")) {
+                if !labels.contains(&label) {
+                    labels.push(label);
+                }
+            }
+        }
+    }
+    labels.join(", ")
+}
+
+fn blkid_label(dev: &str) -> Option<String> {
+    let out = Command::new("blkid")
+        .args(["-o", "value", "-s", "LABEL", dev])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let label = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if label.is_empty() {
+        None
+    } else {
+        Some(label)
+    }
 }
 
 fn linux_location(name: &str, loop_dev: bool) -> String {

@@ -28,12 +28,14 @@ libc = "0.2"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_System_IO",
+    "Win32_System_Console",
+    "Win32_Devices_DeviceAndDriverInstallation",
 ] }
 
 [build-dependencies]
 slint-build = "=1.19.1"
 sha2 = "0.10"
-embed-manifest = "1.5.1"
+winres = "0.1"
 
 [features]
 # CI-only. Not enabled when building Norrsticka.exe.

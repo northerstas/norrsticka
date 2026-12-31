@@ -100,6 +100,8 @@ pub fn identity_for_path(path: &Path) -> Result<Identity, InstallError> {
             virtual_disk: false,
             location: String::new(),
             fingerprint: String::new(),
+            vendor: String::new(),
+            place: String::new(),
         });
     }
     let system = system_disk_numbers();
@@ -124,7 +126,7 @@ fn identity_for_drive(path: &Path, number: u32, system: &[u32]) -> Option<Identi
         .open(path)
         .ok()?;
     let size = disk_length(&file)?;
-    let (model, serial, bus) = storage_ids(&file)?;
+    let (vendor, model, serial, bus) = storage_ids(&file)?;
     let fingerprint = crate::target::fingerprint_path(path).unwrap_or_default();
     Some(Identity {
         path: path.to_path_buf(),
@@ -138,7 +140,20 @@ fn identity_for_drive(path: &Path, number: u32, system: &[u32]) -> Option<Identi
         virtual_disk: bus == BUS_TYPE_VIRTUAL || bus == BUS_TYPE_FILE_BACKED_VIRTUAL,
         location: format!("PhysicalDrive{number}"),
         fingerprint,
+        vendor,
+        place: letters_for_disk(number),
     })
+}
+
+fn letters_for_disk(number: u32) -> String {
+    let mut letters = Vec::new();
+    for letter in b'A'..=b'Z' {
+        let vol = format!("\\\\.\\{}:", letter as char);
+        if disk_number_of_volume(&vol) == Some(number) {
+            letters.push(format!("{}:", letter as char));
+        }
+    }
+    letters.join(", ")
 }
 
 fn disk_length(file: &std::fs::File) -> Option<u64> {
@@ -163,7 +178,7 @@ fn disk_length(file: &std::fs::File) -> Option<u64> {
     }
 }
 
-fn storage_ids(file: &std::fs::File) -> Option<(String, String, u32)> {
+fn storage_ids(file: &std::fs::File) -> Option<(String, String, String, u32)> {
     let query = StoragePropertyQuery {
         property_id: 0,
         query_type: 0,
@@ -187,9 +202,10 @@ fn storage_ids(file: &std::fs::File) -> Option<(String, String, u32)> {
         return None;
     }
     let desc = unsafe { &*(buf.as_ptr() as *const StorageDeviceDescriptor) };
+    let vendor = normalize_id(&cstr_at(&buf, desc.vendor_id_offset));
     let model = normalize_id(&cstr_at(&buf, desc.product_id_offset));
     let serial = normalize_id(&cstr_at(&buf, desc.serial_number_offset));
-    Some((model, serial, desc.bus_type))
+    Some((vendor, model, serial, desc.bus_type))
 }
 
 fn normalize_id(value: &str) -> String {
