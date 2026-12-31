@@ -1,6 +1,9 @@
 //! Disk identity and allow rules. Any doubt refuses the write.
 
 use crate::backend::InstallError;
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,14 +16,35 @@ pub struct Identity {
     pub system: bool,
     pub loop_dev: bool,
     pub image_file: bool,
+    pub virtual_disk: bool,
+    pub location: String,
+    pub fingerprint: String,
 }
 
 impl Identity {
     pub fn same_device(&self, other: &Identity) -> bool {
-        self.path == other.path
-            && self.size == other.size
-            && self.serial == other.serial
-            && self.model == other.model
+        if self.path != other.path || self.size != other.size || self.model != other.model {
+            return false;
+        }
+        if self.serial != other.serial {
+            return false;
+        }
+        if self.usb && self.serial.trim().is_empty() {
+            // No serial: size and model are not enough. Location and content must match.
+            if self.location.trim().is_empty()
+                || other.location.trim().is_empty()
+                || self.location != other.location
+            {
+                return false;
+            }
+            if !self.fingerprint.is_empty()
+                && !other.fingerprint.is_empty()
+                && self.fingerprint != other.fingerprint
+            {
+                return false;
+            }
+        }
+        true
     }
 }
 
@@ -32,12 +56,17 @@ pub fn allow_write(id: &Identity, allow_virtual: bool) -> Result<(), InstallErro
         return Err(InstallError::TooSmall);
     }
     if id.usb && !id.loop_dev && !id.image_file {
-        if id.serial.trim().is_empty() {
+        if !id.serial.trim().is_empty() {
+            return Ok(());
+        }
+        // Cheap sticks often have no serial. Allow them only when model and
+        // location can be read. The write path then binds a content fingerprint.
+        if id.model.trim().is_empty() || id.location.trim().is_empty() {
             return Err(InstallError::NotAllowed);
         }
         return Ok(());
     }
-    if allow_virtual && (id.loop_dev || id.image_file) && !id.system {
+    if allow_virtual && (id.loop_dev || id.image_file || id.virtual_disk) && !id.system {
         return Ok(());
     }
     Err(InstallError::NotAllowed)
@@ -49,6 +78,50 @@ pub fn reverify(expected: &Identity, now: &Identity, allow_virtual: bool) -> Res
         return Err(InstallError::IdentityChanged);
     }
     Ok(())
+}
+
+pub fn fingerprint_path(path: &Path) -> Result<String, InstallError> {
+    let mut file = File::open(path).map_err(|_| InstallError::Permission)?;
+    let mut buf = vec![0u8; 1024 * 1024];
+    let mut filled = 0usize;
+    while filled < buf.len() {
+        match file.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(_) => return Err(InstallError::Unreadable),
+        }
+    }
+    if filled == 0 {
+        return Err(InstallError::Unreadable);
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(&buf[..filled]);
+    Ok(hex(&hasher.finalize()))
+}
+
+pub fn bind_fingerprint(id: &mut Identity) -> Result<(), InstallError> {
+    if !id.usb || id.loop_dev || id.image_file || !id.serial.trim().is_empty() {
+        return Ok(());
+    }
+    if id.model.trim().is_empty() || id.location.trim().is_empty() {
+        return Err(InstallError::NotAllowed);
+    }
+    let now = fingerprint_path(&id.path)?;
+    if !id.fingerprint.is_empty() && id.fingerprint != now {
+        return Err(InstallError::IdentityChanged);
+    }
+    id.fingerprint = now;
+    Ok(())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
 }
 
 pub fn size_label(bytes: u64) -> String {
@@ -78,6 +151,9 @@ mod tests {
             system: false,
             loop_dev: false,
             image_file: false,
+            virtual_disk: false,
+            location: "usb-1".into(),
+            fingerprint: String::new(),
         }
     }
 
@@ -108,13 +184,37 @@ mod tests {
         loop_id.path = PathBuf::from("/dev/loop0");
         assert_eq!(allow_write(&loop_id, false), Err(InstallError::NotAllowed));
         assert!(allow_write(&loop_id, true).is_ok());
+        let mut vhd = usb();
+        vhd.usb = false;
+        vhd.virtual_disk = true;
+        vhd.serial.clear();
+        assert_eq!(allow_write(&vhd, false), Err(InstallError::NotAllowed));
+        assert!(allow_write(&vhd, true).is_ok());
     }
 
     #[test]
-    fn empty_usb_serial_refuses() {
+    fn empty_usb_serial_needs_model_and_location() {
         let mut stick = usb();
         stick.serial.clear();
+        assert!(allow_write(&stick, false).is_ok());
+        stick.location.clear();
         assert_eq!(allow_write(&stick, false), Err(InstallError::NotAllowed));
+        stick.location = "usb-1".into();
+        stick.model.clear();
+        assert_eq!(allow_write(&stick, false), Err(InstallError::NotAllowed));
+    }
+
+    #[test]
+    fn empty_serial_fingerprint_mismatch_refuses() {
+        let mut a = usb();
+        a.serial.clear();
+        a.fingerprint = "aaa".into();
+        let mut b = a.clone();
+        b.fingerprint = "bbb".into();
+        assert_eq!(reverify(&a, &b, false), Err(InstallError::IdentityChanged));
+        b.fingerprint = "aaa".into();
+        b.location = "usb-2".into();
+        assert_eq!(reverify(&a, &b, false), Err(InstallError::IdentityChanged));
     }
 
     #[test]

@@ -40,13 +40,18 @@ fn is_block_path(path: &Path) -> bool {
 
 #[cfg(target_os = "linux")]
 fn linux_allow(path: &Path, allow_virtual: bool) -> Result<()> {
-    let name = path
+    let raw_name = path
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .ok_or_else(|| Error::msg("device path is missing a name"))?;
+    let mut resolved = linux_whole_disks(path.to_string_lossy().as_ref());
+    if resolved.is_empty() {
+        resolved = linux_whole_disks(&raw_name);
+    }
+    let name = resolved.first().cloned().unwrap_or(raw_name);
     match linux_system_disks() {
         None => return Err(Error::msg("refusing write: the system disk could not be identified")),
-        Some(disks) if disks.iter().any(|d| d == &name) => {
+        Some(disks) if disks.iter().any(|d| d == &name) || resolved.iter().any(|d| disks.iter().any(|s| s == d)) => {
             return Err(Error::msg("refusing the system disk"));
         }
         Some(_) => {}
@@ -60,10 +65,9 @@ fn linux_allow(path: &Path, allow_virtual: bool) -> Result<()> {
     if !linux_is_usb(&name) {
         return Err(Error::msg("refusing a disk that is not USB"));
     }
-    let serial = linux_serial(&name);
-    if serial.is_empty() {
-        return Err(Error::msg("refusing a USB stick with an empty serial"));
-    }
+    // Empty serial is allowed here. The app re-checks size, model, location,
+    // and a content fingerprint before writing.
+    let _ = linux_serial(&name);
     Ok(())
 }
 
@@ -78,7 +82,16 @@ pub fn linux_is_usb(name: &str) -> bool {
 pub fn linux_is_system_disk(name: &str) -> bool {
     match linux_system_disks() {
         None => true,
-        Some(disks) => disks.iter().any(|d| d == name),
+        Some(disks) => {
+            if disks.iter().any(|d| d == name) {
+                return true;
+            }
+            let mut resolved = linux_whole_disks(name);
+            if resolved.is_empty() {
+                resolved = linux_whole_disks(&format!("/dev/{name}"));
+            }
+            resolved.iter().any(|d| disks.iter().any(|s| s == d))
+        }
     }
 }
 
@@ -97,7 +110,10 @@ pub fn linux_system_disks() -> Option<Vec<String>> {
         if mnt == "/" {
             found_root = true;
         }
-        let disks = linux_whole_disks(dev);
+        let mut disks = linux_whole_disks(dev);
+        if disks.is_empty() {
+            disks = linux_whole_disks_for_mount(mnt);
+        }
         if disks.is_empty() {
             return None;
         }
@@ -166,10 +182,54 @@ fn collect_whole_disks(dev: &str, out: &mut Vec<String>, seen: &mut Vec<String>)
 }
 
 #[cfg(target_os = "linux")]
+fn linux_whole_disks_for_mount(mnt: &str) -> Vec<String> {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(meta) = std::fs::metadata(mnt) else {
+        return Vec::new();
+    };
+    let Some(name) = sysfs_name_for_dev(meta.dev()) else {
+        return Vec::new();
+    };
+    linux_whole_disks(&name)
+}
+
+#[cfg(target_os = "linux")]
+fn sysfs_name_for_dev(dev: u64) -> Option<String> {
+    let maj = libc::major(dev);
+    let min = libc::minor(dev);
+    let link = std::path::PathBuf::from(format!("/sys/dev/block/{maj}:{min}"));
+    let real = std::fs::canonicalize(link).ok()?;
+    Some(real.file_name()?.to_string_lossy().to_string())
+}
+
+#[cfg(target_os = "linux")]
 fn block_name(dev: &str) -> Option<String> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
     let path = Path::new(dev);
+    if let Ok(meta) = std::fs::metadata(path) {
+        if meta.file_type().is_block_device() {
+            if let Some(name) = sysfs_name_for_dev(meta.rdev()) {
+                return Some(name);
+            }
+        }
+    }
     let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    Some(canon.file_name()?.to_string_lossy().to_string())
+    let name = canon.file_name()?.to_string_lossy().to_string();
+    if std::path::PathBuf::from("/sys/class/block").join(&name).exists() {
+        return Some(name);
+    }
+    // GitHub runners and some initramfs systems mount / from /dev/root.
+    if dev == "/dev/root" || dev == "root" || name == "root" {
+        return mount_block_name("/");
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn mount_block_name(mnt: &str) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(mnt).ok()?;
+    sysfs_name_for_dev(meta.dev())
 }
 
 #[cfg(target_os = "linux")]
@@ -194,7 +254,6 @@ fn linux_serial(name: &str) -> String {
 
 #[cfg(windows)]
 fn windows_allow(path: &Path, allow_virtual: bool) -> Result<()> {
-    let _ = allow_virtual;
     let Some(number) = windows_drive_number(path) else {
         return Err(Error::msg("refusing a path that is not a physical drive"));
     };
@@ -206,12 +265,17 @@ fn windows_allow(path: &Path, allow_virtual: bool) -> Result<()> {
         return Err(Error::msg("refusing the system disk"));
     }
     let (bus, serial) = windows_bus_and_serial(path)?;
+    if number == 0 {
+        return Err(Error::msg("refusing the system disk"));
+    }
     if bus != 7 {
+        // 14 = virtual, 15 = file-backed virtual. Test switch only.
+        if allow_virtual && (bus == 14 || bus == 15) {
+            return Ok(());
+        }
         return Err(Error::msg("refusing a disk that is not USB"));
     }
-    if serial.trim().is_empty() {
-        return Err(Error::msg("refusing a USB stick with an empty serial"));
-    }
+    let _ = serial;
     Ok(())
 }
 
@@ -352,11 +416,23 @@ mod tests {
             .find(|line| line.split_whitespace().nth(1) == Some("/"))
             .expect("root mount");
         let dev = root.split_whitespace().next().expect("root device");
-        let disks = linux_whole_disks(dev);
+        let mut disks = linux_whole_disks(dev);
+        if disks.is_empty() {
+            disks = linux_whole_disks("/dev/root");
+        }
+        if disks.is_empty() {
+            disks = linux_whole_disks_for_mount("/");
+        }
         assert!(
             !disks.is_empty(),
             "whole-disk root {dev} resolved to {disks:?}"
         );
+        let root_alias = linux_whole_disks("/dev/root");
+        assert!(
+            !root_alias.is_empty(),
+            "/dev/root resolved to {root_alias:?}"
+        );
+        assert_eq!(root_alias, disks);
         let system = linux_system_disks().expect("system disks must be identifiable");
         for disk in &disks {
             assert!(

@@ -50,6 +50,9 @@ pub fn identity_for_path(path: &Path) -> Result<Identity, InstallError> {
             system: false,
             loop_dev: false,
             image_file: true,
+            virtual_disk: false,
+            location: String::new(),
+            fingerprint: String::new(),
         });
     }
     let name = path
@@ -96,6 +99,8 @@ fn identity_for_block(name: &str) -> Option<Identity> {
             return None;
         }
     }
+    let location = linux_location(name, loop_dev);
+    let fingerprint = crate::target::fingerprint_path(&path).unwrap_or_default();
     Some(Identity {
         path,
         size,
@@ -105,7 +110,21 @@ fn identity_for_block(name: &str) -> Option<Identity> {
         system,
         loop_dev,
         image_file: false,
+        virtual_disk: false,
+        location,
+        fingerprint,
     })
+}
+
+fn linux_location(name: &str, loop_dev: bool) -> String {
+    if loop_dev {
+        return loop_backing(name).unwrap_or_default();
+    }
+    let device = PathBuf::from("/sys/block").join(name).join("device");
+    fs::canonicalize(device)
+        .ok()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default()
 }
 
 fn loop_backing(name: &str) -> Option<String> {

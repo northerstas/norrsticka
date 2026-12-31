@@ -554,20 +554,23 @@ export component AppWindow inherits Window {
                         background: Theme.colors.accent;
                     }
                 }
-                Text {
-                    text: t-status;
-                    color: Theme.colors.text;
-                    font-size: 14px;
-                    vertical-alignment: center;
-                    accessible-role: none;
-                }
-                Text {
-                    text: view == installing ? t-working : (view == done ? t-done : t-ready);
-                    color: Theme.colors.accent;
-                    font-size: 14px;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    accessible-role: none;
+                HorizontalLayout {
+                    spacing: 0px;
+                    Text {
+                        text: t-status;
+                        color: Theme.colors.text;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                    Text {
+                        text: view == installing ? t-working : (view == done ? t-done : t-ready);
+                        color: Theme.colors.accent;
+                        font-size: 14px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
                 }
                 if view == installing || view == done: Text {
                     text: (view == done ? 100 : progress) + "%";

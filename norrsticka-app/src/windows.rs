@@ -18,6 +18,8 @@ const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
 const FSCTL_LOCK_VOLUME: u32 = 0x0009_0018;
 const FSCTL_DISMOUNT_VOLUME: u32 = 0x0009_0020;
 const BUS_TYPE_USB: u32 = 7;
+const BUS_TYPE_VIRTUAL: u32 = 14;
+const BUS_TYPE_FILE_BACKED_VIRTUAL: u32 = 15;
 
 #[repr(C)]
 struct StoragePropertyQuery {
@@ -71,13 +73,10 @@ pub fn list_identities(allow_virtual: bool) -> Vec<Identity> {
     for n in 0..64u32 {
         let path = PathBuf::from(format!("\\\\.\\PhysicalDrive{n}"));
         if let Some(id) = identity_for_drive(&path, n, &system) {
-            if id.usb && !id.system && !id.serial.trim().is_empty() {
+            if id.usb && !id.system && crate::target::allow_write(&id, false).is_ok() {
                 out.push(id);
-            } else if allow_virtual && !id.system && !id.usb {
-                // Virtual disks stay hidden unless the test switch is set.
-                // Even then, only non-system FILE-backed virtual disks would be added
-                // by the CLI through an explicit path, not by listing PhysicalDrive.
-                let _ = allow_virtual;
+            } else if allow_virtual && id.virtual_disk && !id.system && n != 0 {
+                out.push(id);
             }
         }
     }
@@ -98,6 +97,9 @@ pub fn identity_for_path(path: &Path) -> Result<Identity, InstallError> {
             system: false,
             loop_dev: false,
             image_file: true,
+            virtual_disk: false,
+            location: String::new(),
+            fingerprint: String::new(),
         });
     }
     let system = system_disk_numbers();
@@ -123,15 +125,19 @@ fn identity_for_drive(path: &Path, number: u32, system: &[u32]) -> Option<Identi
         .ok()?;
     let size = disk_length(&file)?;
     let (model, serial, bus) = storage_ids(&file)?;
+    let fingerprint = crate::target::fingerprint_path(path).unwrap_or_default();
     Some(Identity {
         path: path.to_path_buf(),
         size,
         serial,
         model,
         usb: bus == BUS_TYPE_USB,
-        system: system.contains(&number),
+        system: system.contains(&number) || number == 0,
         loop_dev: false,
         image_file: false,
+        virtual_disk: bus == BUS_TYPE_VIRTUAL || bus == BUS_TYPE_FILE_BACKED_VIRTUAL,
+        location: format!("PhysicalDrive{number}"),
+        fingerprint,
     })
 }
 

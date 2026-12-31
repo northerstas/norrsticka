@@ -40,7 +40,7 @@ pub fn install(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Resu
 }
 
 /// Write a validated image file or block device.
-/// A block device is refused unless it is USB, not the system disk, and has a serial.
+/// A block device is refused unless it is USB, or a virtual disk with the test switch, and not the system disk.
 /// Loop devices need `allow_virtual`. The default `install()` path still refuses device paths.
 pub fn install_target(req: InstallRequest<'_>, progress: &mut dyn ProgressSink) -> Result<InstallResult> {
     crate::device_guard::allow_block_target(req.image, req.allow_virtual)?;

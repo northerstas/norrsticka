@@ -35,10 +35,17 @@ pub fn write_target(
 ) -> Result<(), InstallError> {
     reverify(expected, now, allow_virtual)?;
     allow_write(now, allow_virtual)?;
+    let mut expected = expected.clone();
+    let mut now = now.clone();
+    crate::target::bind_fingerprint(&mut expected)?;
+    crate::target::bind_fingerprint(&mut now)?;
+    if expected.usb && expected.serial.trim().is_empty() && expected.fingerprint != now.fingerprint {
+        return Err(InstallError::IdentityChanged);
+    }
     #[cfg(target_os = "linux")]
-    crate::linux::prepare_write(now)?;
+    crate::linux::prepare_write(&now)?;
     #[cfg(windows)]
-    let _locked = crate::windows::prepare_write(now)?;
+    let _locked = crate::windows::prepare_write(&now)?;
 
     let payload_path = payload::write_temp_payload().map_err(|_| InstallError::Payload)?;
     {
@@ -50,8 +57,12 @@ pub fn write_target(
     }
 
     // Last identity check, immediately before the write. Payload unpack is already done.
-    let again = current_identity(&now.path)?;
-    reverify(expected, &again, allow_virtual)?;
+    let mut again = current_identity(&now.path)?;
+    crate::target::bind_fingerprint(&mut again)?;
+    reverify(&expected, &again, allow_virtual)?;
+    if expected.usb && expected.serial.trim().is_empty() && again.fingerprint != expected.fingerprint {
+        return Err(InstallError::IdentityChanged);
+    }
     let progress_clone = progress.clone();
     let mut sink = move |pr: norrsticka_core::Progress| {
         let wrote = matches!(

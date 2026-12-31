@@ -79,6 +79,46 @@ jobs:
           sys.exit(r.returncode)
           PY
 
+      - name: fsck core output at both cluster sizes
+        working-directory: norrsticka-core
+        env:
+          NORR_P2_XZ: ${{ github.workspace }}/payload/norr.disk.img.xz
+        run: |
+          set -euo pipefail
+          check_one() {
+            local name="$1" size="$2" want_cluster="$3"
+            local img="${RUNNER_TEMP}/core-${name}.img"
+            truncate -s "$size" "$img"
+            cargo run --locked --release -- install "$img" --payload "$NORR_P2_XZ" --fresh
+            python3 - "$img" "$want_cluster" << 'PY'
+          import os, struct, subprocess, sys
+          img, want = sys.argv[1], int(sys.argv[2])
+          with open(img, "rb") as f:
+              mbr = f.read(512)
+              p1_start = struct.unpack_from("<I", mbr, 454)[0]
+              p1_count = struct.unpack_from("<I", mbr, 458)[0]
+              f.seek(p1_start * 512)
+              vbr = f.read(512)
+              assert vbr[3:11] == b"EXFAT   "
+              spc = 1 << vbr[109]
+              cluster = spc * 512
+              assert cluster == want, (cluster, want)
+          loop = subprocess.check_output([
+              "sudo", "losetup", "-f", "--show",
+              "-o", str(p1_start * 512),
+              "--sizelimit", str(p1_count * 512),
+              img,
+          ], text=True).strip()
+          try:
+              r = subprocess.run(["sudo", "fsck.exfat", "-n", loop])
+              sys.exit(r.returncode)
+          finally:
+              subprocess.run(["sudo", "losetup", "-d", loop], check=False)
+          PY
+          }
+          check_one 4g 4G 32768
+          check_one 64g 64G 131072
+
   windows:
     name: core-windows
     runs-on: windows-2022
@@ -177,7 +217,8 @@ jobs:
 
           $sizes = @(
             @{ Name = "4g"; MB = 4096 },
-            @{ Name = "16g"; MB = 16384 }
+            @{ Name = "16g"; MB = 16384 },
+            @{ Name = "64g"; MB = 65536 }
           )
           $report = Join-Path $work "windows-reference.txt"
           "" | Set-Content $report
@@ -287,5 +328,90 @@ jobs:
           "@ $raw $core
             if ($LASTEXITCODE -ne 0) { throw "compare failed for $($s.Name)" }
             Add-Content $report "PASS $($s.Name)"
+            Remove-Item $raw, $core -Force -ErrorAction SilentlyContinue
           }
+
+          # Update path on a 4 GiB virtual disk. Never touch disk 0.
+          $vhd = Join-Path $work "win-update.vhd"
+          if (Test-Path $vhd) { Remove-Item $vhd -Force }
+          New-Vhd $vhd 4096
+          Start-Sleep -Seconds 2
+          $num = Get-VhdDiskNumber $vhd
+          if ($num -eq 0) { throw "refusing disk 0" }
+          $exe = Join-Path $env:RUNNER_TEMP "Norrdisk.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/I","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+          if ($p.ExitCode -ne 0) { throw "Norrdisk install before update failed" }
+          $part = Get-Partition -DiskNumber $num -PartitionNumber 1
+          if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
+          $letter = (Get-Partition -DiskNumber $num -PartitionNumber 1).DriveLetter
+          if (-not $letter) { throw "P1 has no drive letter" }
+          Set-Content -Path "${letter}:\norr-marker.txt" -Value "keep-me" -Encoding ascii
+          $p = Start-Process -FilePath $exe -ArgumentList @("NORRCLI","/U","/PhyDrive:$num","/NoUSBCheck") -Wait -PassThru -WorkingDirectory $env:RUNNER_TEMP
+          if ($p.ExitCode -ne 0) { throw "Norrdisk update failed" }
+          if (-not (Test-Path "${letter}:\norr-marker.txt")) { throw "Windows update erased P1 marker" }
+          $disk = Get-Disk -Number $num
+          $raw = Join-Path $work "win-update.img"
+          $size = [int64]$disk.Size
+          $src = [System.IO.File]::Open("\\.\PhysicalDrive$num", [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+          try {
+            $dst = [System.IO.File]::Create($raw)
+            try {
+              $buf = New-Object byte[] (8 * 1024 * 1024)
+              $left = $size
+              while ($left -gt 0) {
+                $want = [int][Math]::Min([int64]$buf.Length, $left)
+                $n = $src.Read($buf, 0, $want)
+                if ($n -le 0) { throw "short read from PhysicalDrive$num" }
+                $dst.Write($buf, 0, $n)
+                $left -= $n
+              }
+            } finally { $dst.Close() }
+          } finally { $src.Close() }
+          Dismount-Vhd $vhd
+
+          $core = Join-Path $work "core-update.img"
+          $fs = [System.IO.File]::Create($core)
+          $fs.SetLength($size)
+          $fs.Close()
+          $coreExe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-core\target\release\norrsticka-core.exe"
+          & $coreExe install $core --payload (Join-Path $env:GITHUB_WORKSPACE "payload\norr.disk.img.xz") --fresh
+          if ($LASTEXITCODE -ne 0) { throw "core install before update failed" }
+          $before = (Get-FileHash -Algorithm SHA256 -Path $core).Hash
+          python -c @"
+          import hashlib, sys
+          path=sys.argv[1]
+          f=open(path,'rb'); mbr=f.read(512)
+          start=int.from_bytes(mbr[454:458],'little'); count=int.from_bytes(mbr[458:462],'little')
+          f.seek(start*512)
+          h=hashlib.sha256(); left=count*512
+          while left:
+              b=f.read(min(left, 8*1024*1024)); h.update(b); left-=len(b)
+          f.close(); print(h.hexdigest())
+          "@ $core | Tee-Object -Variable p1before
+          & $coreExe install $core --payload (Join-Path $env:GITHUB_WORKSPACE "payload\norr.disk.img.xz")
+          if ($LASTEXITCODE -ne 0) { throw "core update failed" }
+          python -c @"
+          import hashlib, sys
+          path=sys.argv[1]
+          f=open(path,'rb'); mbr=f.read(512)
+          start=int.from_bytes(mbr[454:458],'little'); count=int.from_bytes(mbr[458:462],'little')
+          f.seek(start*512)
+          h=hashlib.sha256(); left=count*512
+          while left:
+              b=f.read(min(left, 8*1024*1024)); h.update(b); left-=len(b)
+          f.close(); print(h.hexdigest())
+          "@ $core | Tee-Object -Variable p1after
+          if ("$p1before" -ne "$p1after") { throw "core update changed P1" }
+          python -c @"
+          import sys
+          def p2(path):
+              f=open(path,'rb'); mbr=f.read(512)
+              start=int.from_bytes(mbr[470:474],'little'); count=int.from_bytes(mbr[474:478],'little')
+              f.seek(start*512); b=f.read(count*512); f.close(); return b
+          if p2(sys.argv[1]) != p2(sys.argv[2]):
+              raise SystemExit('P2 differs after update')
+          print('UPDATE COMPARE PASS')
+          "@ $raw $core
+          if ($LASTEXITCODE -ne 0) { throw "update compare failed" }
+          Add-Content $report "PASS update"
           Get-Content $report

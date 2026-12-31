@@ -205,6 +205,10 @@ fn run_helper(
         expected.serial.clone(),
         "--model".to_string(),
         expected.model.clone(),
+        "--location".to_string(),
+        expected.location.clone(),
+        "--fingerprint".to_string(),
+        expected.fingerprint.clone(),
     ];
     if erase {
         args.push("--erase".into());

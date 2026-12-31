@@ -27,6 +27,8 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
     let mut size = None;
     let mut serial = None;
     let mut model = None;
+    let mut location = None;
+    let mut fingerprint = None;
     let mut erase = false;
     let mut allow_virtual = false;
     let mut i = 0;
@@ -49,6 +51,14 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
                 i += 1;
                 model = args.get(i).cloned();
             }
+            "--location" => {
+                i += 1;
+                location = args.get(i).cloned();
+            }
+            "--fingerprint" => {
+                i += 1;
+                fingerprint = args.get(i).cloned();
+            }
             "--erase" => erase = true,
             "--allow-virtual" => allow_virtual = true,
             other => {
@@ -68,6 +78,9 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
         system: false,
         loop_dev: false,
         image_file: false,
+        virtual_disk: false,
+        location: location.unwrap_or_default(),
+        fingerprint: fingerprint.unwrap_or_default(),
     };
     let now = current_identity(&path)?;
     crate::target::reverify(
@@ -76,6 +89,7 @@ fn run_inner(args: &[String]) -> Result<(), InstallError> {
             system: now.system,
             loop_dev: now.loop_dev,
             image_file: now.image_file,
+            virtual_disk: now.virtual_disk,
             ..expected.clone()
         },
         &now,

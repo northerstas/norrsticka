@@ -87,6 +87,48 @@ jobs:
           cargo test --locked
           cargo build --locked --release
 
+      - name: Install and update a virtual disk
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Join-Path $env:GITHUB_WORKSPACE "norrsticka-app\target\release\norrsticka.exe"
+          $work = Join-Path $env:RUNNER_TEMP "norrsticka-vhd"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $vhd = Join-Path $work "backend.vhd"
+          @"
+          create vdisk file="$vhd" maximum=4096 type=expandable
+          attach vdisk
+          "@ | diskpart | Out-Host
+          Start-Sleep -Seconds 2
+          $img = Get-DiskImage -ImagePath $vhd
+          if (-not $img.Attached) { throw "VHD not attached" }
+          $num = $img.Number
+          Write-Host "VHD disk $num"
+          if ($num -eq 0) { throw "refusing disk 0" }
+          $drive = "\\.\PhysicalDrive$num"
+          $refuse = Start-Process -FilePath $exe -ArgumentList @("install","\\.\PhysicalDrive0","--yes","--allow-virtual","--lang","en") -Wait -PassThru -NoNewWindow
+          if ($refuse.ExitCode -eq 0) { throw "PhysicalDrive0 was accepted" }
+          $p = Start-Process -FilePath $exe -ArgumentList @("install",$drive,"--yes","--allow-virtual","--lang","en") -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "backend install failed $($p.ExitCode)" }
+          $part = Get-Partition -DiskNumber $num -PartitionNumber 1
+          if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter | Out-Null }
+          $letter = (Get-Partition -DiskNumber $num -PartitionNumber 1).DriveLetter
+          if (-not $letter) { throw "P1 has no drive letter" }
+          Set-Content -Path "${letter}:\norr-marker.txt" -Value "keep-me" -Encoding ascii
+          $u = Start-Process -FilePath $exe -ArgumentList @("update",$drive,"--yes","--allow-virtual","--lang","en") -Wait -PassThru -NoNewWindow
+          if ($u.ExitCode -ne 0) { throw "backend update failed $($u.ExitCode)" }
+          if (-not (Test-Path "${letter}:\norr-marker.txt")) { throw "backend update erased P1 marker" }
+          $probe = [System.IO.File]::Open("\\.\PhysicalDrive$num", [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+          try {
+            $mbr = New-Object byte[] 512
+            [void]$probe.Read($mbr, 0, 512)
+          } finally { $probe.Close() }
+          if ($mbr[510] -ne 0x55 -or $mbr[511] -ne 0xAA) { throw "backend image has no MBR signature" }
+          @"
+          select vdisk file="$vhd"
+          detach vdisk
+          "@ | diskpart | Out-Host
+
       - name: Pack artifact
         shell: pwsh
         run: |

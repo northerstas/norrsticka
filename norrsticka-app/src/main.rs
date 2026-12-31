@@ -271,8 +271,8 @@ fn main() {
         app.borrow_mut().model.english = true;
     }
     if let Some(state) = shot.as_deref() {
-        app.borrow_mut()
-            .apply_screenshot_state(state, english_flag || app.borrow().model.english);
+        let english = english_flag || app.borrow().model.english;
+        app.borrow_mut().apply_screenshot_state(state, english);
     }
     app.borrow().apply(&ui);
     if screenshot {
